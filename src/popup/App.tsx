@@ -1,0 +1,146 @@
+import { ArrowUpRight, CheckCircle2, RefreshCw } from 'lucide-react';
+import { useSceleData } from '../hooks/useSceleData';
+import { formatCountdown, getUrgencyGroup } from '../lib/reminders';
+import { SCELE_ORIGIN } from '../lib/moodleParser';
+
+export function App() {
+  const { assignmentList, syncMeta, loading, triggerSync } = useSceleData();
+
+  const pending = assignmentList.filter(
+    (a) => a.submissionStatus !== 'submitted' && !a.muted
+  );
+  const topUrgent = pending.slice(0, 6);
+  const isSyncing = syncMeta.status === 'syncing';
+
+  const openDashboard = () => {
+    void chrome.tabs.create({ url: chrome.runtime.getURL('dashboard.html') });
+  };
+
+  const openSceleLogin = () => {
+    void chrome.tabs.create({ url: `${SCELE_ORIGIN}/my/` });
+  };
+
+  return (
+    <div className="w-[360px] min-h-[400px] bg-[#F8FAFD] dark:bg-[#131314] text-[#1F1F1F] dark:text-[#E3E3E3] flex flex-col">
+      {/* Header */}
+      <header className="px-4 pt-4 pb-3 flex items-center justify-between">
+        <div>
+          <h1 className="font-google-display text-[16px] font-medium tracking-[-0.01em]">
+            SCELE Tasks
+          </h1>
+          <p className="text-[11px] text-[#5F6368] dark:text-[#9AA0A6] mt-0.5">
+            {syncMeta.lastSyncAt
+              ? `Synced ${new Date(syncMeta.lastSyncAt).toLocaleTimeString([], {
+                  hour: '2-digit',
+                  minute: '2-digit',
+                })}`
+              : 'Not synced yet'}
+          </p>
+        </div>
+        <button
+          onClick={() => void triggerSync(false)}
+          disabled={isSyncing}
+          className="p-2 rounded-full text-[#444746] dark:text-[#C4C7C5] hover:bg-[#E9EEF6] dark:hover:bg-[#282A2C] disabled:opacity-40 transition-colors cursor-pointer"
+          title="Sync now"
+        >
+          <RefreshCw className={`w-4 h-4 ${isSyncing ? 'animate-spin' : ''}`} />
+        </button>
+      </header>
+
+      {/* Auth Notice */}
+      {syncMeta.status === 'auth_required' && (
+        <div className="mx-3 mb-2.5 px-4 py-2.5 rounded-2xl bg-[#E9EEF6] dark:bg-[#282A2C] flex items-center justify-between gap-2">
+          <span className="text-xs text-[#444746] dark:text-[#C4C7C5]">
+            SCELE session expired
+          </span>
+          <button
+            onClick={openSceleLogin}
+            className="text-xs font-medium text-[#0B57D0] dark:text-[#A8C7FA] hover:underline cursor-pointer"
+          >
+            Sign in
+          </button>
+        </div>
+      )}
+
+      {/* List */}
+      <main className="flex-1 px-3 pb-3 overflow-y-auto">
+        {loading ? (
+          <div className="py-14 text-center text-xs text-[#5F6368] dark:text-[#9AA0A6]">
+            Loading...
+          </div>
+        ) : topUrgent.length === 0 ? (
+          <div className="py-12 px-4 rounded-3xl bg-white dark:bg-[#1E1F20] border border-[#E0E3E7] dark:border-[#2E3033] text-center space-y-1.5">
+            <CheckCircle2 className="w-7 h-7 text-[#188038] dark:text-[#81C995] mx-auto stroke-[1.75]" />
+            <p className="font-google-display text-[14px] font-medium">All caught up</p>
+            <p className="text-[11px] text-[#5F6368] dark:text-[#9AA0A6]">
+              No pending assignments right now.
+            </p>
+          </div>
+        ) : (
+          <div className="rounded-3xl bg-white dark:bg-[#1E1F20] border border-[#E0E3E7] dark:border-[#2E3033] divide-y divide-[#ECEFF1] dark:divide-[#2E3033] overflow-hidden">
+            {topUrgent.map((item) => {
+              const urgency = getUrgencyGroup(item);
+              const isOverdue = urgency === 'overdue';
+              const isToday = urgency === 'due_today';
+              const isDraft = item.submissionStatus === 'draft';
+
+              return (
+                <a
+                  key={item.id}
+                  href={item.url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="flex items-start gap-3 px-4 py-3 hover:bg-[#F2F6FC] dark:hover:bg-[#282A2C] transition-colors"
+                >
+                  <span
+                    className={`mt-1.5 w-2 h-2 rounded-full shrink-0 ${
+                      isOverdue
+                        ? 'bg-[#D93025] dark:bg-[#F28B82]'
+                        : isDraft || isToday
+                        ? 'bg-[#E37400] dark:bg-[#FDD663]'
+                        : 'bg-[#BDC1C6] dark:bg-[#5F6368]'
+                    }`}
+                  />
+                  <div className="min-w-0 flex-1">
+                    <p className="text-[13px] font-medium leading-snug truncate">
+                      {item.title}
+                    </p>
+                    <p className="text-[11px] text-[#5F6368] dark:text-[#9AA0A6] truncate mt-0.5">
+                      {item.courseName}
+                      {isDraft ? ' · Draft' : ''}
+                    </p>
+                  </div>
+                  <span
+                    className={`text-[11px] font-medium shrink-0 mt-0.5 tabular-nums ${
+                      isOverdue
+                        ? 'text-[#D93025] dark:text-[#F28B82]'
+                        : isToday
+                        ? 'text-[#B06000] dark:text-[#FDD663]'
+                        : 'text-[#5F6368] dark:text-[#9AA0A6]'
+                    }`}
+                  >
+                    {formatCountdown(item.dueAt).replace('Overdue by ', '-')}
+                  </span>
+                </a>
+              );
+            })}
+          </div>
+        )}
+      </main>
+
+      {/* Footer */}
+      <footer className="px-4 py-3 border-t border-[#E0E3E7] dark:border-[#2E3033] flex items-center justify-between">
+        <span className="text-[11px] text-[#5F6368] dark:text-[#9AA0A6]">
+          {pending.length} pending
+        </span>
+        <button
+          onClick={openDashboard}
+          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-medium text-[#0B57D0] dark:text-[#A8C7FA] hover:bg-[#E9EEF6] dark:hover:bg-[#282A2C] transition-colors cursor-pointer"
+        >
+          Open dashboard
+          <ArrowUpRight className="w-3.5 h-3.5" />
+        </button>
+      </footer>
+    </div>
+  );
+}

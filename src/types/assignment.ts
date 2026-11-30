@@ -1,0 +1,48 @@
+export type SubmissionStatus = 'not_submitted' | 'draft' | 'submitted' | 'unknown';
+
+export type UrgencyGroup =
+  | 'overdue'
+  | 'due_today'
+  | 'this_week'
+  | 'later'
+  | 'submitted';
+
+export interface Assignment {
+  /** Moodle Course Module ID (cmid) from /mod/assign/view.php?id=<cmid> */
+  id: string;
+  title: string;
+  courseName: string;
+  /** Epoch milliseconds */
+  dueAt: number;
+  url: string;
+  submissionStatus: SubmissionStatus;
+  /** User manually marked done or muted reminders */
+  muted: boolean;
+  /** Last time this assignment's detail page was fetched (epoch ms) */
+  lastFetchedAt: number;
+}
+
+export interface AppSettings {
+  /** Background sync interval in minutes */
+  syncIntervalMinutes: number;
+  /** Reminder offsets before dueAt, in minutes (e.g., [1440, 360, 60] = 24h, 6h, 1h) */
+  reminderOffsetsMinutes: number[];
+  theme: 'dark' | 'light';
+  notificationsEnabled: boolean;
+}
+
+export type SyncStatus = 'idle' | 'syncing' | 'ok' | 'auth_required' | 'error';
+
+export interface SyncMeta {
+  lastSyncAt: number | null;
+  status: SyncStatus;
+  errorMessage?: string;
+}
+
+export interface StorageSchema {
+  assignments: Record<string, Assignment>;
+  settings: AppSettings;
+  /** Keyed by `${assignmentId}:${offsetMinutes}:${dueAt}` -> notifiedAt epoch ms */
+  notifiedKeys: Record<string, number>;
+  syncMeta: SyncMeta;
+}
