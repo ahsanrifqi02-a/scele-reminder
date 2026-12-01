@@ -102,19 +102,24 @@ describe('moodleParser', () => {
     expect(events[0].courseName).toBe('OS 2026');
   });
 
-  it('distinguishes assignment title (#region-main h2) from course heading (.page-header-headings h1)', () => {
-    const moodle3Html = `
+  it('distinguishes assignment title (#region-main h2) from course heading (.page-header-headings h1) and parses Moodle 4.x activity-dates', () => {
+    const moodle4Html = `
       <div class="page-header-headings"><h1>Struktur Data dan Algoritma (SDA) - 2026</h1></div>
       <div id="region-main">
         <h2>TP 3 - AVL Tree &amp; Heap</h2>
+        <div data-region="activity-dates" class="activity-dates">
+          <div><strong>Opened:</strong> Monday, 1 December 2026, 12:00 AM</div>
+          <div><strong>Due:</strong> Friday, 18 December 2026, 11:55 PM</div>
+        </div>
         <table class="generaltable">
           <tr><th>Submission status</th><td>No attempt</td></tr>
         </table>
       </div>
     `;
-    const parsed = parseAssignmentDetailHtml(moodle3Html);
+    const parsed = parseAssignmentDetailHtml(moodle4Html);
     expect(parsed.title).toBe('TP 3 - AVL Tree & Heap');
     expect(parsed.courseName).toBe('Struktur Data dan Algoritma (SDA) - 2026');
+    expect(parsed.dueAt).toBeGreaterThan(0);
     expect(parsed.submissionStatus).toBe('not_submitted');
   });
 

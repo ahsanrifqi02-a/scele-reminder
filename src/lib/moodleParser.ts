@@ -593,6 +593,22 @@ export function parseAssignmentDetailHtml(html: string): ParsedAssignmentDetail 
   let submissionStatus: SubmissionStatus = 'unknown';
   let dueAt: number | undefined;
 
+  // Moodle 4.x renders "Due: ..." inside [data-region="activity-dates"] / .activity-dates
+  const activityDateNodes = root.querySelectorAll(
+    '[data-region="activity-dates"] div, .activity-dates div, .description-inner div'
+  );
+  for (const node of activityDateNodes) {
+    const text = cleanText(node.textContent);
+    const match = text.match(/^(?:due|jatuh tempo|closes|ditutup)\s*:\s*(.+)$/i);
+    if (match?.[1]) {
+      const parsed = parseMoodleDate(match[1]);
+      if (parsed) {
+        dueAt = parsed;
+        break;
+      }
+    }
+  }
+
   const rows = root.querySelectorAll('table.generaltable tr, .submissionstatustable tr');
   for (const row of rows) {
     const cells = row.querySelectorAll('th, td');
@@ -609,6 +625,7 @@ export function parseAssignmentDetailHtml(html: string): ParsedAssignmentDetail 
     }
 
     if (
+      !dueAt &&
       (label.includes('due date') || label.includes('jatuh tempo')) &&
       value
     ) {

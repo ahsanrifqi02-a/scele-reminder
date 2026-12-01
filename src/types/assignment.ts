@@ -30,6 +30,8 @@ export interface AppSettings {
   theme: 'dark' | 'light';
   notificationsEnabled: boolean;
   hidePastAssignments: boolean;
+  /** Course IDs explicitly pinned (e.g. ['4230']) in case Moodle excludes them from inprogress */
+  pinnedCourseIds: string[];
 }
 
 export type SyncStatus = 'idle' | 'syncing' | 'ok' | 'auth_required' | 'error';

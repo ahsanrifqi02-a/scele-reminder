@@ -229,10 +229,11 @@ function pickBestTitle(
 
 export async function syncSceleAssignments(
   existingAssignments: Record<string, Assignment>,
-  options: { force?: boolean; now?: number } = {}
+  options: { force?: boolean; now?: number; pinnedCourseIds?: string[] } = {}
 ): Promise<SyncResult> {
   const now = options.now ?? Date.now();
   const force = options.force ?? false;
+  const pinnedCourseIds = options.pinnedCourseIds ?? [];
 
   try {
     const myRes = await fetchWithSession(`${SCELE_ORIGIN}/my/`);
@@ -249,13 +250,19 @@ export async function syncSceleAssignments(
 
     const sesskey = extractSesskey(myHtml);
 
-    // 1. Discover active (inprogress) enrolled courses only so last year's courses don't appear
+    // 1. Discover active (inprogress) enrolled courses + any explicitly pinned courses (e.g. SDA 4230)
     const courseMap = new Map<string, ParsedCourse>();
     const ajaxCourses = sesskey ? await fetchEnrolledCoursesViaAjax(sesskey) : [];
     const discoveredCourses =
       ajaxCourses.length > 0 ? ajaxCourses : parseEnrolledCoursesHtml(myHtml);
     for (const c of discoveredCourses) {
       if (!courseMap.has(c.id)) courseMap.set(c.id, c);
+    }
+    for (const rawId of pinnedCourseIds) {
+      const id = rawId.trim();
+      if (/^\d+$/.test(id) && !courseMap.has(id)) {
+        courseMap.set(id, { id, name: `Course #${id}` });
+      }
     }
 
     // 2. Fetch assignments from ALL sources in parallel:

@@ -86,8 +86,11 @@ async function checkAndSendReminders(): Promise<void> {
 
 async function runSync(force = false): Promise<void> {
   await saveSyncMeta({ lastSyncAt: Date.now(), status: 'syncing' });
-  const existing = await getAssignments();
-  const result = await syncSceleAssignments(existing, { force });
+  const [existing, settings] = await Promise.all([getAssignments(), getSettings()]);
+  const result = await syncSceleAssignments(existing, {
+    force,
+    pinnedCourseIds: settings.pinnedCourseIds,
+  });
 
   if (result.status === 'ok') {
     await saveAssignments(result.assignments);

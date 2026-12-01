@@ -6,6 +6,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   theme: 'dark',
   notificationsEnabled: true,
   hidePastAssignments: false,
+  pinnedCourseIds: ['4230'],
 };
 
 export const DEFAULT_SYNC_META: SyncMeta = {

@@ -17,6 +17,26 @@ export function SettingsModal({
   onClose,
 }: SettingsModalProps) {
   const [customHours, setCustomHours] = useState('12');
+  const [courseInput, setCourseInput] = useState('');
+
+  const addPinnedCourse = () => {
+    const trimmed = courseInput.trim();
+    const match = trimmed.match(/(?:[?&]id=|^)(\d+)$/);
+    const id = match?.[1];
+    if (!id) return;
+    if (settings.pinnedCourseIds.includes(id)) {
+      setCourseInput('');
+      return;
+    }
+    void onUpdate({ pinnedCourseIds: [...settings.pinnedCourseIds, id] });
+    setCourseInput('');
+  };
+
+  const removePinnedCourse = (id: string) => {
+    void onUpdate({
+      pinnedCourseIds: settings.pinnedCourseIds.filter((c) => c !== id),
+    });
+  };
 
   const addOffset = () => {
     const hours = Number(customHours);
@@ -115,6 +135,48 @@ export function SettingsModal({
               <button
                 onClick={addOffset}
                 className="ml-auto inline-flex items-center gap-1 px-3.5 py-1.5 rounded-full bg-[#E9EEF6] dark:bg-[#282A2C] hover:bg-[#DCE4F0] dark:hover:bg-[#333537] text-xs font-medium cursor-pointer"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                Add
+              </button>
+            </div>
+          </div>
+
+          {/* Pinned courses */}
+          <div className="space-y-3 pt-3 border-t border-[#E0E3E7] dark:border-[#2E3033]">
+            <div>
+              <label className="block text-sm font-medium">Pinned courses</label>
+              <p className="text-xs text-[#5F6368] dark:text-[#9AA0A6]">
+                Always sync these course IDs even if Moodle hides them from In Progress
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {settings.pinnedCourseIds.map((id) => (
+                <span
+                  key={id}
+                  className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium bg-[#E9EEF6] dark:bg-[#282A2C] text-[#1F1F1F] dark:text-[#E3E3E3]"
+                >
+                  Course #{id}
+                  <button
+                    onClick={() => removePinnedCourse(id)}
+                    className="text-[#5F6368] dark:text-[#9AA0A6] hover:text-[#D93025] dark:hover:text-[#F28B82] cursor-pointer"
+                  >
+                    <X className="w-3 h-3" />
+                  </button>
+                </span>
+              ))}
+            </div>
+            <div className="flex items-center gap-2">
+              <input
+                type="text"
+                placeholder="Paste course URL or ID (e.g. 4230)"
+                value={courseInput}
+                onChange={(e) => setCourseInput(e.target.value)}
+                className="flex-1 px-3.5 py-1.5 rounded-full bg-[#E9EEF6] dark:bg-[#282A2C] text-xs placeholder:text-[#5F6368] dark:placeholder:text-[#9AA0A6]"
+              />
+              <button
+                onClick={addPinnedCourse}
+                className="inline-flex items-center gap-1 px-3.5 py-1.5 rounded-full bg-[#E9EEF6] dark:bg-[#282A2C] hover:bg-[#DCE4F0] dark:hover:bg-[#333537] text-xs font-medium cursor-pointer"
               >
                 <Plus className="w-3.5 h-3.5" />
                 Add
