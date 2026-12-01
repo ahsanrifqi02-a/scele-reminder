@@ -1,17 +1,27 @@
 import { describe, expect, it } from 'vitest';
 import {
+  cleanAssignmentTitle,
   cleanText,
   extractSesskey,
   isAuthRequiredResponse,
   parseAssignmentDetailHtml,
   parseCalendarAjaxEvents,
+  parseCourseAssignmentsIndexHtml,
+  parseMoodleDate,
   parseUpcomingCalendarHtml,
   sanitizeSceleUrl,
 } from '../moodleParser';
 
 describe('moodleParser', () => {
-  it('cleans text and strips angle brackets', () => {
+  it('cleans text, strips angle brackets, and removes Moodle "is due" suffix', () => {
     expect(cleanText('  Lab 01   <b>Intro</b>  ')).toBe('Lab 01 bIntro/b');
+    expect(cleanAssignmentTitle('TP 3 - Graph is due')).toBe('TP 3 - Graph');
+  });
+
+  it('parses English and Indonesian Moodle date strings', () => {
+    expect(parseMoodleDate('Friday, 4 December 2026, 11:55 PM')).toBeGreaterThan(0);
+    expect(parseMoodleDate('Jumat, 4 Desember 2026, 23:55')).toBeGreaterThan(0);
+    expect(parseMoodleDate('-')).toBeUndefined();
   });
 
   it('sanitizes URLs to only allow https://scele.cs.ui.ac.id', () => {
@@ -47,7 +57,7 @@ describe('moodleParser', () => {
           events: [
             {
               id: 1,
-              name: 'TP 1 <script>xss</script>',
+              name: 'TP 1 <script>xss</script> is due',
               modulename: 'assign',
               timesort: 1735689600,
               url: 'https://scele.cs.ui.ac.id/mod/assign/view.php?id=4455',
@@ -80,7 +90,7 @@ describe('moodleParser', () => {
   it('parses upcoming calendar HTML fallback', () => {
     const html = `
       <div class="event" data-type="event" data-event-timestart="1735689600">
-        <a href="https://scele.cs.ui.ac.id/mod/assign/view.php?id=7788">Homework 2</a>
+        <a href="https://scele.cs.ui.ac.id/mod/assign/view.php?id=7788">Homework 2 is due</a>
         <a href="https://scele.cs.ui.ac.id/course/view.php?id=10">OS 2026</a>
       </div>
     `;
@@ -91,9 +101,57 @@ describe('moodleParser', () => {
     expect(events[0].courseName).toBe('OS 2026');
   });
 
+  it('distinguishes assignment title (#region-main h2) from course heading (.page-header-headings h1)', () => {
+    const moodle3Html = `
+      <div class="page-header-headings"><h1>Struktur Data dan Algoritma (SDA) - 2026</h1></div>
+      <div id="region-main">
+        <h2>TP 3 - AVL Tree &amp; Heap</h2>
+        <table class="generaltable">
+          <tr><th>Submission status</th><td>No attempt</td></tr>
+        </table>
+      </div>
+    `;
+    const parsed = parseAssignmentDetailHtml(moodle3Html);
+    expect(parsed.title).toBe('TP 3 - AVL Tree & Heap');
+    expect(parsed.courseName).toBe('Struktur Data dan Algoritma (SDA) - 2026');
+    expect(parsed.submissionStatus).toBe('not_submitted');
+  });
+
+  it('parses all course assignments from /mod/assign/index.php', () => {
+    const indexHtml = `
+      <div class="page-header-headings"><h1>Struktur Data dan Algoritma (SDA)</h1></div>
+      <table class="generaltable">
+        <thead>
+          <tr><th>Topic</th><th>Assignments</th><th>Due date</th><th>Submissions</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>Week 10</td>
+            <td><a href="https://scele.cs.ui.ac.id/mod/assign/view.php?id=9001">Lab 7 - Graph</a></td>
+            <td>Friday, 18 December 2026, 11:55 PM</td>
+            <td>No submission</td>
+          </tr>
+          <tr>
+            <td>Week 12</td>
+            <td><a href="https://scele.cs.ui.ac.id/mod/assign/view.php?id=9002">TP 4 - Shortest Path</a></td>
+            <td>Jumat, 25 Desember 2026, 23:55</td>
+            <td>Submitted for grading</td>
+          </tr>
+        </tbody>
+      </table>
+    `;
+    const list = parseCourseAssignmentsIndexHtml(indexHtml, 'SDA');
+    expect(list).toHaveLength(2);
+    expect(list[0].title).toBe('Lab 7 - Graph');
+    expect(list[0].courseName).toBe('Struktur Data dan Algoritma (SDA)');
+    expect(list[0].submissionStatus).toBe('not_submitted');
+    expect(list[1].title).toBe('TP 4 - Shortest Path');
+    expect(list[1].submissionStatus).toBe('submitted');
+  });
+
   it('parses assignment detail submission status (submitted, draft, not_submitted)', () => {
     const submittedHtml = `
-      <div class="page-header-headings"><h1>Lab 3</h1></div>
+      <div id="region-main"><h2>Lab 3</h2></div>
       <table class="generaltable">
         <tr><th>Submission status</th><td>Submitted for grading</td></tr>
       </table>
@@ -106,12 +164,5 @@ describe('moodleParser', () => {
       </table>
     `;
     expect(parseAssignmentDetailHtml(draftHtml).submissionStatus).toBe('draft');
-
-    const notSubmittedHtml = `
-      <table class="generaltable">
-        <tr><th>Submission status</th><td>No attempt</td></tr>
-      </table>
-    `;
-    expect(parseAssignmentDetailHtml(notSubmittedHtml).submissionStatus).toBe('not_submitted');
   });
 });

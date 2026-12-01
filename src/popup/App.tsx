@@ -6,10 +6,12 @@ import { SCELE_ORIGIN } from '../lib/moodleParser';
 export function App() {
   const { assignmentList, syncMeta, loading, triggerSync } = useSceleData();
 
-  const pending = assignmentList.filter(
-    (a) => a.submissionStatus !== 'submitted' && !a.muted
+  const now = Date.now();
+  // Popup preview only shows upcoming (not past-due) unsubmitted assignments;
+  // past assignments (finished or not) are only shown on the dashboard.
+  const upcoming = assignmentList.filter(
+    (a) => a.dueAt >= now && a.submissionStatus !== 'submitted' && !a.muted
   );
-  const topUrgent = pending.slice(0, 6);
   const isSyncing = syncMeta.status === 'syncing';
 
   const openDashboard = () => {
@@ -63,24 +65,23 @@ export function App() {
       )}
 
       {/* List */}
-      <main className="flex-1 px-3 pb-3 overflow-y-auto">
+      <main className="flex-1 px-3 pb-3 overflow-y-auto max-h-[340px]">
         {loading ? (
           <div className="py-14 text-center text-xs text-[#5F6368] dark:text-[#9AA0A6]">
             Loading...
           </div>
-        ) : topUrgent.length === 0 ? (
+        ) : upcoming.length === 0 ? (
           <div className="py-12 px-4 rounded-3xl bg-white dark:bg-[#1E1F20] border border-[#E0E3E7] dark:border-[#2E3033] text-center space-y-1.5">
             <CheckCircle2 className="w-7 h-7 text-[#188038] dark:text-[#81C995] mx-auto stroke-[1.75]" />
             <p className="font-google-display text-[14px] font-medium">All caught up</p>
             <p className="text-[11px] text-[#5F6368] dark:text-[#9AA0A6]">
-              No pending assignments right now.
+              No upcoming assignments right now.
             </p>
           </div>
         ) : (
           <div className="rounded-3xl bg-white dark:bg-[#1E1F20] border border-[#E0E3E7] dark:border-[#2E3033] divide-y divide-[#ECEFF1] dark:divide-[#2E3033] overflow-hidden">
-            {topUrgent.map((item) => {
-              const urgency = getUrgencyGroup(item);
-              const isOverdue = urgency === 'overdue';
+            {upcoming.map((item) => {
+              const urgency = getUrgencyGroup(item, now);
               const isToday = urgency === 'due_today';
               const isDraft = item.submissionStatus === 'draft';
 
@@ -94,11 +95,9 @@ export function App() {
                 >
                   <span
                     className={`mt-1.5 w-2 h-2 rounded-full shrink-0 ${
-                      isOverdue
-                        ? 'bg-[#D93025] dark:bg-[#F28B82]'
-                        : isDraft || isToday
+                      isDraft || isToday
                         ? 'bg-[#E37400] dark:bg-[#FDD663]'
-                        : 'bg-[#BDC1C6] dark:bg-[#5F6368]'
+                        : 'bg-[#0B57D0] dark:bg-[#A8C7FA]'
                     }`}
                   />
                   <div className="min-w-0 flex-1">
@@ -112,14 +111,12 @@ export function App() {
                   </div>
                   <span
                     className={`text-[11px] font-medium shrink-0 mt-0.5 tabular-nums ${
-                      isOverdue
-                        ? 'text-[#D93025] dark:text-[#F28B82]'
-                        : isToday
+                      isToday
                         ? 'text-[#B06000] dark:text-[#FDD663]'
                         : 'text-[#5F6368] dark:text-[#9AA0A6]'
                     }`}
                   >
-                    {formatCountdown(item.dueAt).replace('Overdue by ', '-')}
+                    {formatCountdown(item.dueAt, now)}
                   </span>
                 </a>
               );
@@ -131,7 +128,7 @@ export function App() {
       {/* Footer */}
       <footer className="px-4 py-3 border-t border-[#E0E3E7] dark:border-[#2E3033] flex items-center justify-between">
         <span className="text-[11px] text-[#5F6368] dark:text-[#9AA0A6]">
-          {pending.length} pending
+          {upcoming.length} upcoming
         </span>
         <button
           onClick={openDashboard}

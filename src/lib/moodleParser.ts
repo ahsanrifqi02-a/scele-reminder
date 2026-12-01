@@ -9,6 +9,12 @@ export interface ParsedCalendarEvent {
   courseName: string;
   dueAt: number;
   url: string;
+  submissionStatus?: SubmissionStatus;
+}
+
+export interface ParsedCourse {
+  id: string;
+  name: string;
 }
 
 export interface ParsedAssignmentDetail {
@@ -17,6 +23,24 @@ export interface ParsedAssignmentDetail {
   dueAt?: number;
   submissionStatus: SubmissionStatus;
 }
+
+const INDONESIAN_MONTHS: Record<string, string> = {
+  januari: 'January',
+  februari: 'February',
+  maret: 'March',
+  april: 'April',
+  mei: 'May',
+  juni: 'June',
+  juli: 'July',
+  agustus: 'August',
+  september: 'September',
+  oktober: 'October',
+  november: 'November',
+  desember: 'December',
+};
+
+const INDONESIAN_DAYS =
+  /\b(senin|selasa|rabu|kamis|jumat|jum'at|sabtu|minggu)\b,?\s*/gi;
 
 /**
  * Strips any HTML tags/angle brackets and normalizes whitespace into plain text.
@@ -27,6 +51,49 @@ export function cleanText(raw: string | null | undefined): string {
     .replace(/[<>]/g, '')
     .replace(/\s+/g, ' ')
     .trim();
+}
+
+/**
+ * Removes Moodle's automatic " is due" / " harus dikumpulkan" suffix from calendar event names.
+ */
+export function cleanAssignmentTitle(raw: string | null | undefined): string {
+  const text = cleanText(raw);
+  return text
+    .replace(/\s+is\s+due$/i, '')
+    .replace(/\s+harus\s+dikumpulkan$/i, '')
+    .trim();
+}
+
+/**
+ * Parses English or Indonesian Moodle date strings into epoch ms.
+ * Examples:
+ * - "Friday, 4 December 2026, 11:55 PM"
+ * - "Jumat, 4 Desember 2026, 23:55"
+ */
+export function parseMoodleDate(raw: string | null | undefined): number | undefined {
+  const text = cleanText(raw);
+  if (!text || text === '-' || text.toLowerCase() === 'no due date') return undefined;
+
+  const direct = Date.parse(text);
+  if (!Number.isNaN(direct)) return direct;
+
+  let normalized = text.replace(INDONESIAN_DAYS, '');
+  for (const [idMonth, enMonth] of Object.entries(INDONESIAN_MONTHS)) {
+    const regex = new RegExp(`\\b${idMonth}\\b`, 'gi');
+    normalized = normalized.replace(regex, enMonth);
+  }
+  // Remove leading weekday if present (e.g. "Friday, 4 December 2026, 23:55")
+  normalized = normalized.replace(
+    /^(Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday),?\s*/i,
+    ''
+  );
+  // Replace comma between year and time: "4 December 2026, 23:55" -> "4 December 2026 23:55"
+  normalized = normalized.replace(/(\d{4}),\s*/, '$1 ');
+
+  const parsed = Date.parse(normalized);
+  if (!Number.isNaN(parsed)) return parsed;
+
+  return undefined;
 }
 
 /**
@@ -92,6 +159,32 @@ export function extractSesskey(html: string): string | null {
   return null;
 }
 
+export function parseSubmissionStatusText(raw: string): SubmissionStatus {
+  const lower = cleanText(raw).toLowerCase();
+  if (!lower) return 'unknown';
+
+  if (
+    lower.includes('submitted for grading') ||
+    lower.includes('dikirim untuk dinilai') ||
+    lower === 'submitted'
+  ) {
+    return 'submitted';
+  }
+  if (lower.includes('draft') || lower.includes('draf')) {
+    return 'draft';
+  }
+  if (
+    lower.includes('no attempt') ||
+    lower.includes('nothing has been submitted') ||
+    lower.includes('no submission') ||
+    lower.includes('not submitted') ||
+    lower.includes('belum ada')
+  ) {
+    return 'not_submitted';
+  }
+  return 'unknown';
+}
+
 interface MoodleAjaxEvent {
   id?: number | string;
   name?: string;
@@ -113,14 +206,21 @@ interface MoodleAjaxResponseItem {
   error?: boolean;
   data?: {
     events?: MoodleAjaxEvent[];
+    lastid?: number;
   };
 }
 
-export function parseCalendarAjaxEvents(json: unknown): ParsedCalendarEvent[] {
-  if (!Array.isArray(json) || json.length === 0) return [];
+export function parseCalendarAjaxResponse(json: unknown): {
+  events: ParsedCalendarEvent[];
+  lastId: number | null;
+  rawCount: number;
+} {
+  if (!Array.isArray(json) || json.length === 0) {
+    return { events: [], lastId: null, rawCount: 0 };
+  }
   const first = json[0] as MoodleAjaxResponseItem | undefined;
   if (!first || first.error || !first.data || !Array.isArray(first.data.events)) {
-    return [];
+    return { events: [], lastId: null, rawCount: 0 };
   }
 
   const results: ParsedCalendarEvent[] = [];
@@ -144,7 +244,7 @@ export function parseCalendarAjaxEvents(json: unknown): ParsedCalendarEvent[] {
     seen.add(cmid);
     results.push({
       id: cmid,
-      title: cleanText(ev.name) || `Assignment #${cmid}`,
+      title: cleanAssignmentTitle(ev.name) || `Assignment #${cmid}`,
       courseName:
         cleanText(ev.course?.fullname) ||
         cleanText(ev.course?.shortname) ||
@@ -154,7 +254,155 @@ export function parseCalendarAjaxEvents(json: unknown): ParsedCalendarEvent[] {
     });
   }
 
-  return results;
+  const lastId =
+    typeof first.data.lastid === 'number' ? first.data.lastid : null;
+
+  return { events: results, lastId, rawCount: first.data.events.length };
+}
+
+export function parseCalendarAjaxEvents(json: unknown): ParsedCalendarEvent[] {
+  return parseCalendarAjaxResponse(json).events;
+}
+
+interface MoodleCourseAjaxItem {
+  id?: number | string;
+  fullname?: string;
+  shortname?: string;
+}
+
+interface MoodleCourseAjaxResponse {
+  error?: boolean;
+  data?: {
+    courses?: MoodleCourseAjaxItem[];
+  };
+}
+
+export function parseEnrolledCoursesAjax(json: unknown): ParsedCourse[] {
+  if (!Array.isArray(json) || json.length === 0) return [];
+  const first = json[0] as MoodleCourseAjaxResponse | undefined;
+  if (!first || first.error || !first.data || !Array.isArray(first.data.courses)) {
+    return [];
+  }
+
+  const courses: ParsedCourse[] = [];
+  const seen = new Set<string>();
+  for (const c of first.data.courses) {
+    const id = c.id != null ? String(c.id) : '';
+    if (!/^\d+$/.test(id) || seen.has(id)) continue;
+    seen.add(id);
+    courses.push({
+      id,
+      name: cleanText(c.fullname) || cleanText(c.shortname) || `Course #${id}`,
+    });
+  }
+  return courses;
+}
+
+/**
+ * Extracts enrolled course IDs and names from /my/ HTML as a fallback/supplement.
+ */
+export function parseEnrolledCoursesHtml(html: string): ParsedCourse[] {
+  const root = parse(html);
+  const links = root.querySelectorAll('a[href*="/course/view.php"]');
+  const courses: ParsedCourse[] = [];
+  const seen = new Set<string>();
+
+  for (const link of links) {
+    const safeUrl = sanitizeSceleUrl(link.getAttribute('href'));
+    if (!safeUrl) continue;
+    const id = extractCmidFromUrl(safeUrl);
+    if (!id || seen.has(id)) continue;
+    const name = cleanText(link.textContent);
+    if (!name || name.length < 2) continue;
+    seen.add(id);
+    courses.push({ id, name });
+  }
+
+  return courses;
+}
+
+/**
+ * Plain-text-only parser for /mod/assign/index.php?id=<courseId>
+ * Lists ALL assignments in a course across the entire semester.
+ */
+export function parseCourseAssignmentsIndexHtml(
+  html: string,
+  fallbackCourseName: string
+): ParsedCalendarEvent[] {
+  const root = parse(html);
+  const courseHeading =
+    cleanText(root.querySelector('.page-header-headings h1')?.textContent) ||
+    cleanText(root.querySelector('.breadcrumb a[href*="/course/view.php"]')?.textContent) ||
+    fallbackCourseName;
+
+  const events: ParsedCalendarEvent[] = [];
+  const seen = new Set<string>();
+
+  const tables = root.querySelectorAll('table.generaltable, table');
+  for (const table of tables) {
+    const headers = table
+      .querySelectorAll('thead th, tr:first-child th')
+      .map((th) => cleanText(th.textContent).toLowerCase());
+
+    const dueColIdx = headers.findIndex(
+      (h) => h.includes('due date') || h.includes('jatuh tempo')
+    );
+    const statusColIdx = headers.findIndex(
+      (h) => h.includes('submission') || h.includes('pengumpulan')
+    );
+
+    const rows = table.querySelectorAll('tbody tr, tr');
+    for (const row of rows) {
+      const assignLink = row.querySelector('a[href*="/mod/assign/view.php"]');
+      if (!assignLink) continue;
+
+      const safeUrl = sanitizeSceleUrl(assignLink.getAttribute('href'));
+      if (!safeUrl) continue;
+      const cmid = extractCmidFromUrl(safeUrl);
+      if (!cmid || seen.has(cmid)) continue;
+
+      const title = cleanAssignmentTitle(assignLink.textContent) || `Assignment #${cmid}`;
+      const cells = row.querySelectorAll('td');
+
+      let dueAt: number | undefined;
+      if (dueColIdx >= 0 && cells[dueColIdx]) {
+        dueAt = parseMoodleDate(cells[dueColIdx].textContent);
+      }
+      if (!dueAt) {
+        // Fallback: scan cells for a parseable date
+        for (const cell of cells) {
+          if (cell.querySelector('a[href*="/mod/assign/view.php"]')) continue;
+          const candidate = parseMoodleDate(cell.textContent);
+          if (candidate) {
+            dueAt = candidate;
+            break;
+          }
+        }
+      }
+
+      if (!dueAt) continue;
+
+      let submissionStatus: SubmissionStatus | undefined;
+      if (statusColIdx >= 0 && cells[statusColIdx]) {
+        const parsedStatus = parseSubmissionStatusText(cells[statusColIdx].textContent);
+        if (parsedStatus !== 'unknown') {
+          submissionStatus = parsedStatus;
+        }
+      }
+
+      seen.add(cmid);
+      events.push({
+        id: cmid,
+        title,
+        courseName: courseHeading || fallbackCourseName,
+        dueAt,
+        url: `${SCELE_ORIGIN}/mod/assign/view.php?id=${cmid}`,
+        submissionStatus,
+      });
+    }
+  }
+
+  return events;
 }
 
 /**
@@ -177,8 +425,8 @@ export function parseUpcomingCalendarHtml(html: string): ParsedCalendarEvent[] {
     if (!cmid || seen.has(cmid)) continue;
 
     const title =
-      cleanText(assignLink.textContent) ||
-      cleanText(node.querySelector('h3, .name')?.textContent) ||
+      cleanAssignmentTitle(assignLink.textContent) ||
+      cleanAssignmentTitle(node.querySelector('h3, .name')?.textContent) ||
       `Assignment #${cmid}`;
 
     const courseLink = node.querySelector('a[href*="/course/view.php"]');
@@ -201,8 +449,8 @@ export function parseUpcomingCalendarHtml(html: string): ParsedCalendarEvent[] {
 
     if (!dueAt) {
       const dateText = cleanText(node.querySelector('.date, .dimmed_text')?.textContent);
-      const parsedDate = Date.parse(dateText);
-      if (!Number.isNaN(parsedDate)) {
+      const parsedDate = parseMoodleDate(dateText);
+      if (parsedDate) {
         dueAt = parsedDate;
       }
     }
@@ -224,19 +472,57 @@ export function parseUpcomingCalendarHtml(html: string): ParsedCalendarEvent[] {
 
 /**
  * Plain-text-only parser for /mod/assign/view.php?id=<cmid>
+ * Carefully distinguishes the assignment title (#region-main h2 / .activity-header)
+ * from the course heading (.page-header-headings h1 in Moodle 3.x).
  */
 export function parseAssignmentDetailHtml(html: string): ParsedAssignmentDetail {
   const root = parse(html);
 
-  const heading =
-    cleanText(root.querySelector('.page-header-headings h1')?.textContent) ||
-    cleanText(root.querySelector('h2')?.textContent) ||
-    undefined;
-
   const courseLink = root.querySelector(
     '.breadcrumb a[href*="/course/view.php"], nav a[href*="/course/view.php"]'
   );
-  const courseName = cleanText(courseLink?.textContent) || undefined;
+  const pageHeaderH1 = cleanText(
+    root.querySelector('.page-header-headings h1')?.textContent
+  );
+
+  // In Moodle 3.x (SCELE), #region-main h2 is the assignment title while
+  // .page-header-headings h1 is the course name.
+  const mainH2 =
+    cleanText(root.querySelector('#region-main h2')?.textContent) ||
+    cleanText(root.querySelector('[role="main"] h2')?.textContent) ||
+    cleanText(root.querySelector('.activity-header h1')?.textContent) ||
+    cleanText(root.querySelector('.activity-header h2')?.textContent) ||
+    '';
+
+  const courseName =
+    cleanText(courseLink?.textContent) ||
+    (mainH2 && pageHeaderH1 && mainH2.toLowerCase() !== pageHeaderH1.toLowerCase()
+      ? pageHeaderH1
+      : '') ||
+    undefined;
+
+  let title: string | undefined;
+  if (mainH2 && mainH2.toLowerCase() !== (courseName ?? '').toLowerCase()) {
+    title = cleanAssignmentTitle(mainH2);
+  } else if (
+    pageHeaderH1 &&
+    pageHeaderH1.toLowerCase() !== (courseName ?? '').toLowerCase()
+  ) {
+    title = cleanAssignmentTitle(pageHeaderH1);
+  } else {
+    // Fallback to last breadcrumb item if it's not a generic label
+    const breadcrumbs = root.querySelectorAll('.breadcrumb li, .breadcrumb-item');
+    const lastCrumb = cleanAssignmentTitle(
+      breadcrumbs[breadcrumbs.length - 1]?.textContent
+    );
+    if (
+      lastCrumb &&
+      lastCrumb.toLowerCase() !== (courseName ?? '').toLowerCase() &&
+      lastCrumb.toLowerCase() !== 'assignments'
+    ) {
+      title = lastCrumb;
+    }
+  }
 
   let submissionStatus: SubmissionStatus = 'unknown';
   let dueAt: number | undefined;
@@ -248,42 +534,27 @@ export function parseAssignmentDetailHtml(html: string): ParsedAssignmentDetail 
 
     const label = cleanText(cells[0]?.textContent).toLowerCase();
     const value = cleanText(cells[1]?.textContent);
-    const lowerVal = value.toLowerCase();
 
     if (
       label.includes('submission status') ||
       label.includes('status pengumpulan')
     ) {
-      if (
-        lowerVal.includes('submitted for grading') ||
-        lowerVal.includes('dikirim untuk dinilai')
-      ) {
-        submissionStatus = 'submitted';
-      } else if (lowerVal.includes('draft') || lowerVal.includes('draf')) {
-        submissionStatus = 'draft';
-      } else if (
-        lowerVal.includes('no attempt') ||
-        lowerVal.includes('nothing has been submitted') ||
-        lowerVal.includes('no submission') ||
-        lowerVal.includes('belum ada')
-      ) {
-        submissionStatus = 'not_submitted';
-      }
+      submissionStatus = parseSubmissionStatusText(value);
     }
 
     if (
       (label.includes('due date') || label.includes('jatuh tempo')) &&
       value
     ) {
-      const parsed = Date.parse(value);
-      if (!Number.isNaN(parsed)) {
+      const parsed = parseMoodleDate(value);
+      if (parsed) {
         dueAt = parsed;
       }
     }
   }
 
   return {
-    title: heading,
+    title,
     courseName,
     dueAt,
     submissionStatus,
