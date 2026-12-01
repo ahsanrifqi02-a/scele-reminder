@@ -174,6 +174,7 @@ export function parseSubmissionStatusText(raw: string): SubmissionStatus {
   if (
     lower.includes('submitted for grading') ||
     lower.includes('dikirim untuk dinilai') ||
+    lower.includes('evaluated') ||
     lower === 'submitted'
   ) {
     return 'submitted';
@@ -241,7 +242,9 @@ export function parseCalendarAjaxResponse(json: unknown): {
 
     const isAssign =
       ev.modulename === 'assign' || safeUrl.includes('/mod/assign/view.php');
-    if (!isAssign) continue;
+    const isVpl =
+      ev.modulename === 'vpl' || safeUrl.includes('/mod/vpl/view.php');
+    if (!isAssign && !isVpl) continue;
 
     const cmid = extractCmidFromUrl(safeUrl);
     if (!cmid || seen.has(cmid)) continue;
@@ -250,6 +253,7 @@ export function parseCalendarAjaxResponse(json: unknown): {
     if (!dueAt) continue;
 
     seen.add(cmid);
+    const modPath = isVpl ? '/mod/vpl/view.php' : '/mod/assign/view.php';
     results.push({
       id: cmid,
       title: cleanAssignmentTitle(ev.name) || `Assignment #${cmid}`,
@@ -258,7 +262,7 @@ export function parseCalendarAjaxResponse(json: unknown): {
         cleanText(ev.course?.shortname) ||
         'SCELE Course',
       dueAt,
-      url: `${SCELE_ORIGIN}/mod/assign/view.php?id=${cmid}`,
+      url: `${SCELE_ORIGIN}${modPath}?id=${cmid}`,
     });
   }
 
@@ -361,7 +365,9 @@ export function parseCourseAssignmentsIndexHtml(
 
     const rows = table.querySelectorAll('tbody tr, tr');
     for (const row of rows) {
-      const assignLink = row.querySelector('a[href*="/mod/assign/view.php"]');
+      const assignLink = row.querySelector(
+        'a[href*="/mod/assign/view.php"], a[href*="/mod/vpl/view.php"]'
+      );
       if (!assignLink) continue;
 
       const safeUrl = sanitizeSceleUrl(assignLink.getAttribute('href'));
@@ -369,6 +375,7 @@ export function parseCourseAssignmentsIndexHtml(
       const cmid = extractCmidFromUrl(safeUrl);
       if (!cmid || seen.has(cmid)) continue;
 
+      const isVpl = safeUrl.includes('/mod/vpl/view.php');
       const title = cleanAssignmentTitle(assignLink.textContent) || `Assignment #${cmid}`;
       const cells = row.querySelectorAll('td');
 
@@ -379,7 +386,13 @@ export function parseCourseAssignmentsIndexHtml(
       if (!dueAt) {
         // Fallback: scan cells for a parseable date
         for (const cell of cells) {
-          if (cell.querySelector('a[href*="/mod/assign/view.php"]')) continue;
+          if (
+            cell.querySelector(
+              'a[href*="/mod/assign/view.php"], a[href*="/mod/vpl/view.php"]'
+            )
+          ) {
+            continue;
+          }
           const candidate = parseMoodleDate(cell.textContent);
           if (candidate) {
             dueAt = candidate;
@@ -397,12 +410,13 @@ export function parseCourseAssignmentsIndexHtml(
       }
 
       seen.add(cmid);
+      const modPath = isVpl ? '/mod/vpl/view.php' : '/mod/assign/view.php';
       events.push({
         id: cmid,
         title,
         courseName: courseHeading || fallbackCourseName,
         dueAt: dueAt ?? 0,
-        url: `${SCELE_ORIGIN}/mod/assign/view.php?id=${cmid}`,
+        url: `${SCELE_ORIGIN}${modPath}?id=${cmid}`,
         submissionStatus,
       });
     }
@@ -424,7 +438,9 @@ export function parseCoursePageAssignmentsHtml(
     cleanText(root.querySelector('.page-header-headings h1')?.textContent) ||
     fallbackCourseName;
 
-  const links = root.querySelectorAll('a[href*="/mod/assign/view.php"]');
+  const links = root.querySelectorAll(
+    'a[href*="/mod/assign/view.php"], a[href*="/mod/vpl/view.php"]'
+  );
   const events: ParsedCalendarEvent[] = [];
   const seen = new Set<string>();
 
@@ -434,19 +450,21 @@ export function parseCoursePageAssignmentsHtml(
     const cmid = extractCmidFromUrl(safeUrl);
     if (!cmid || seen.has(cmid)) continue;
 
-    // Strip Moodle's hidden " Assignment" / " Tugas" accesshide suffix
+    const isVpl = safeUrl.includes('/mod/vpl/view.php');
+    // Strip Moodle's hidden " Assignment" / " Tugas" / " Virtual programming lab" accesshide suffix
     const rawTitle = cleanText(link.textContent)
-      .replace(/\s+(Assignment|Tugas)$/i, '')
+      .replace(/\s+(Assignment|Tugas|Virtual programming lab)$/i, '')
       .trim();
     const title = cleanAssignmentTitle(rawTitle) || `Assignment #${cmid}`;
 
     seen.add(cmid);
+    const modPath = isVpl ? '/mod/vpl/view.php' : '/mod/assign/view.php';
     events.push({
       id: cmid,
       title,
       courseName: courseHeading || fallbackCourseName,
       dueAt: 0,
-      url: `${SCELE_ORIGIN}/mod/assign/view.php?id=${cmid}`,
+      url: `${SCELE_ORIGIN}${modPath}?id=${cmid}`,
     });
   }
 

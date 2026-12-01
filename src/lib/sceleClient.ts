@@ -132,8 +132,8 @@ async function fetchEnrolledCoursesViaAjax(sesskey: string): Promise<ParsedCours
           methodname: 'core_course_get_enrolled_courses_by_timeline_classification',
           args: {
             offset: 0,
-            limit: 100,
-            classification: 'all',
+            limit: 50,
+            classification: 'inprogress',
             sort: 'fullname',
           },
         },
@@ -148,27 +148,6 @@ async function fetchEnrolledCoursesViaAjax(sesskey: string): Promise<ParsedCours
   }
 }
 
-async function fetchExtraCourseLinksFromPages(): Promise<ParsedCourse[]> {
-  const urls = [`${SCELE_ORIGIN}/my/courses.php`, `${SCELE_ORIGIN}/`];
-  const found: ParsedCourse[] = [];
-
-  await Promise.all(
-    urls.map(async (url) => {
-      try {
-        const res = await fetchWithSession(url);
-        if (!res.ok) return;
-        const html = await res.text();
-        if (isAuthRequiredResponse(res.url, html)) return;
-        found.push(...parseEnrolledCoursesHtml(html));
-      } catch {
-        // ignore if page isn't available on this Moodle version
-      }
-    })
-  );
-
-  return found;
-}
-
 async function fetchAllCourseAssignments(
   courses: ParsedCourse[]
 ): Promise<ParsedCalendarEvent[]> {
@@ -180,17 +159,28 @@ async function fetchAllCourseAssignments(
     await Promise.all(
       batch.map(async (course) => {
         try {
-          const indexUrl = `${SCELE_ORIGIN}/mod/assign/index.php?id=${course.id}`;
-          const res = await fetchWithSession(indexUrl);
-          let parsed: ParsedCalendarEvent[] = [];
-          if (res.ok) {
-            const html = await res.text();
-            if (!isAuthRequiredResponse(res.url, html)) {
-              parsed = parseCourseAssignmentsIndexHtml(html, course.name);
+          const [assignRes, vplRes] = await Promise.all([
+            fetchWithSession(`${SCELE_ORIGIN}/mod/assign/index.php?id=${course.id}`),
+            fetchWithSession(`${SCELE_ORIGIN}/mod/vpl/index.php?id=${course.id}`).catch(
+              () => null
+            ),
+          ]);
+
+          const parsed: ParsedCalendarEvent[] = [];
+          if (assignRes.ok) {
+            const html = await assignRes.text();
+            if (!isAuthRequiredResponse(assignRes.url, html)) {
+              parsed.push(...parseCourseAssignmentsIndexHtml(html, course.name));
+            }
+          }
+          if (vplRes?.ok) {
+            const vplHtml = await vplRes.text();
+            if (!isAuthRequiredResponse(vplRes.url, vplHtml)) {
+              parsed.push(...parseCourseAssignmentsIndexHtml(vplHtml, course.name));
             }
           }
 
-          // Fallback: if /mod/assign/index.php returned nothing, inspect /course/view.php
+          // Fallback: if neither index page returned assignments, inspect /course/view.php
           if (parsed.length === 0) {
             const courseRes = await fetchWithSession(
               `${SCELE_ORIGIN}/course/view.php?id=${course.id}`
@@ -198,7 +188,7 @@ async function fetchAllCourseAssignments(
             if (courseRes.ok) {
               const courseHtml = await courseRes.text();
               if (!isAuthRequiredResponse(courseRes.url, courseHtml)) {
-                parsed = parseCoursePageAssignmentsHtml(courseHtml, course.name);
+                parsed.push(...parseCoursePageAssignmentsHtml(courseHtml, course.name));
               }
             }
           }
@@ -259,13 +249,12 @@ export async function syncSceleAssignments(
 
     const sesskey = extractSesskey(myHtml);
 
-    // 1. Discover ALL enrolled courses (AJAX classification:'all' + /my/ + /my/courses.php + /)
+    // 1. Discover active (inprogress) enrolled courses only so last year's courses don't appear
     const courseMap = new Map<string, ParsedCourse>();
-    const [ajaxCourses, extraPageCourses] = await Promise.all([
-      sesskey ? fetchEnrolledCoursesViaAjax(sesskey) : Promise.resolve([]),
-      fetchExtraCourseLinksFromPages(),
-    ]);
-    for (const c of [...ajaxCourses, ...parseEnrolledCoursesHtml(myHtml), ...extraPageCourses]) {
+    const ajaxCourses = sesskey ? await fetchEnrolledCoursesViaAjax(sesskey) : [];
+    const discoveredCourses =
+      ajaxCourses.length > 0 ? ajaxCourses : parseEnrolledCoursesHtml(myHtml);
+    for (const c of discoveredCourses) {
       if (!courseMap.has(c.id)) courseMap.set(c.id, c);
     }
 
@@ -306,7 +295,10 @@ export async function syncSceleAssignments(
       }
     }
 
-    const updated: Record<string, Assignment> = { ...existingAssignments };
+    // Rebuild from current active courses/events so old-semester cached courses are pruned,
+    // while still reusing existingAssignments[ev.id] to skip re-fetching submitted/old items.
+    const updated: Record<string, Assignment> =
+      mergedEvents.size > 0 ? {} : { ...existingAssignments };
     let fetchedDetailsCount = 0;
     let skippedDetailsCount = 0;
 
