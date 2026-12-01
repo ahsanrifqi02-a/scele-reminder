@@ -71,6 +71,7 @@ describe('reminders & incremental sync', () => {
     expect(getUrgencyGroup(overdue, NOW)).toBe('overdue');
     expect(getUrgencyGroup(today, NOW)).toBe('due_today');
     expect(getUrgencyGroup(submitted, NOW)).toBe('submitted');
-    expect(getUrgentBadgeCount([overdue, today, submitted], NOW)).toBe(2);
+    // Badge count only counts upcoming (not past/overdue) unsubmitted assignments
+    expect(getUrgentBadgeCount([overdue, today, submitted], NOW)).toBe(1);
   });
 });

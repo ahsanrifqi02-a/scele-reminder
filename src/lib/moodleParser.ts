@@ -33,10 +33,14 @@ const INDONESIAN_MONTHS: Record<string, string> = {
   juni: 'June',
   juli: 'July',
   agustus: 'August',
+  agu: 'August',
+  agt: 'August',
   september: 'September',
   oktober: 'October',
+  okt: 'October',
   november: 'November',
   desember: 'December',
+  des: 'December',
 };
 
 const INDONESIAN_DAYS =
@@ -77,7 +81,11 @@ export function parseMoodleDate(raw: string | null | undefined): number | undefi
   const direct = Date.parse(text);
   if (!Number.isNaN(direct)) return direct;
 
-  let normalized = text.replace(INDONESIAN_DAYS, '');
+  let normalized = text
+    .replace(INDONESIAN_DAYS, '')
+    .replace(/\b(wib|wita|wit|pukul)\b/gi, '')
+    .replace(/(\d{1,2})\.(\d{2})(?=\s|$)/g, '$1:$2');
+
   for (const [idMonth, enMonth] of Object.entries(INDONESIAN_MONTHS)) {
     const regex = new RegExp(`\\b${idMonth}\\b`, 'gi');
     normalized = normalized.replace(regex, enMonth);
@@ -88,7 +96,7 @@ export function parseMoodleDate(raw: string | null | undefined): number | undefi
     ''
   );
   // Replace comma between year and time: "4 December 2026, 23:55" -> "4 December 2026 23:55"
-  normalized = normalized.replace(/(\d{4}),\s*/, '$1 ');
+  normalized = normalized.replace(/(\d{4}),\s*/, '$1 ').replace(/\s+/g, ' ').trim();
 
   const parsed = Date.parse(normalized);
   if (!Number.isNaN(parsed)) return parsed;
@@ -380,8 +388,6 @@ export function parseCourseAssignmentsIndexHtml(
         }
       }
 
-      if (!dueAt) continue;
-
       let submissionStatus: SubmissionStatus | undefined;
       if (statusColIdx >= 0 && cells[statusColIdx]) {
         const parsedStatus = parseSubmissionStatusText(cells[statusColIdx].textContent);
@@ -395,11 +401,53 @@ export function parseCourseAssignmentsIndexHtml(
         id: cmid,
         title,
         courseName: courseHeading || fallbackCourseName,
-        dueAt,
+        dueAt: dueAt ?? 0,
         url: `${SCELE_ORIGIN}/mod/assign/view.php?id=${cmid}`,
         submissionStatus,
       });
     }
+  }
+
+  return events;
+}
+
+/**
+ * Fallback parser for /course/view.php?id=<courseId> to catch any assignment
+ * links when /mod/assign/index.php is empty or uses a non-standard layout.
+ */
+export function parseCoursePageAssignmentsHtml(
+  html: string,
+  fallbackCourseName: string
+): ParsedCalendarEvent[] {
+  const root = parse(html);
+  const courseHeading =
+    cleanText(root.querySelector('.page-header-headings h1')?.textContent) ||
+    fallbackCourseName;
+
+  const links = root.querySelectorAll('a[href*="/mod/assign/view.php"]');
+  const events: ParsedCalendarEvent[] = [];
+  const seen = new Set<string>();
+
+  for (const link of links) {
+    const safeUrl = sanitizeSceleUrl(link.getAttribute('href'));
+    if (!safeUrl) continue;
+    const cmid = extractCmidFromUrl(safeUrl);
+    if (!cmid || seen.has(cmid)) continue;
+
+    // Strip Moodle's hidden " Assignment" / " Tugas" accesshide suffix
+    const rawTitle = cleanText(link.textContent)
+      .replace(/\s+(Assignment|Tugas)$/i, '')
+      .trim();
+    const title = cleanAssignmentTitle(rawTitle) || `Assignment #${cmid}`;
+
+    seen.add(cmid);
+    events.push({
+      id: cmid,
+      title,
+      courseName: courseHeading || fallbackCourseName,
+      dueAt: 0,
+      url: `${SCELE_ORIGIN}/mod/assign/view.php?id=${cmid}`,
+    });
   }
 
   return events;

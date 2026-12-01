@@ -5,6 +5,7 @@ import {
   parseAssignmentDetailHtml,
   parseCalendarAjaxResponse,
   parseCourseAssignmentsIndexHtml,
+  parseCoursePageAssignmentsHtml,
   parseEnrolledCoursesAjax,
   parseEnrolledCoursesHtml,
   parseUpcomingCalendarHtml,
@@ -35,10 +36,11 @@ export function shouldRefetchAssignmentDetail(
 ): boolean {
   if (force) return true;
   if (!cached) return true;
-  if (cached.submissionStatus === 'submitted' && cached.dueAt === newDueAt) {
+  if (cached.submissionStatus === 'submitted' && (newDueAt === 0 || cached.dueAt === newDueAt)) {
     return false;
   }
-  if (newDueAt < now - SEVEN_DAYS_MS && cached.submissionStatus !== 'unknown') {
+  const effectiveDue = newDueAt || cached.dueAt;
+  if (effectiveDue > 0 && effectiveDue < now - SEVEN_DAYS_MS && cached.submissionStatus !== 'unknown') {
     return false;
   }
   return true;
@@ -130,8 +132,8 @@ async function fetchEnrolledCoursesViaAjax(sesskey: string): Promise<ParsedCours
           methodname: 'core_course_get_enrolled_courses_by_timeline_classification',
           args: {
             offset: 0,
-            limit: 50,
-            classification: 'inprogress',
+            limit: 100,
+            classification: 'all',
             sort: 'fullname',
           },
         },
@@ -146,6 +148,27 @@ async function fetchEnrolledCoursesViaAjax(sesskey: string): Promise<ParsedCours
   }
 }
 
+async function fetchExtraCourseLinksFromPages(): Promise<ParsedCourse[]> {
+  const urls = [`${SCELE_ORIGIN}/my/courses.php`, `${SCELE_ORIGIN}/`];
+  const found: ParsedCourse[] = [];
+
+  await Promise.all(
+    urls.map(async (url) => {
+      try {
+        const res = await fetchWithSession(url);
+        if (!res.ok) return;
+        const html = await res.text();
+        if (isAuthRequiredResponse(res.url, html)) return;
+        found.push(...parseEnrolledCoursesHtml(html));
+      } catch {
+        // ignore if page isn't available on this Moodle version
+      }
+    })
+  );
+
+  return found;
+}
+
 async function fetchAllCourseAssignments(
   courses: ParsedCourse[]
 ): Promise<ParsedCalendarEvent[]> {
@@ -157,12 +180,29 @@ async function fetchAllCourseAssignments(
     await Promise.all(
       batch.map(async (course) => {
         try {
-          const url = `${SCELE_ORIGIN}/mod/assign/index.php?id=${course.id}`;
-          const res = await fetchWithSession(url);
-          if (!res.ok) return;
-          const html = await res.text();
-          if (isAuthRequiredResponse(res.url, html)) return;
-          const parsed = parseCourseAssignmentsIndexHtml(html, course.name);
+          const indexUrl = `${SCELE_ORIGIN}/mod/assign/index.php?id=${course.id}`;
+          const res = await fetchWithSession(indexUrl);
+          let parsed: ParsedCalendarEvent[] = [];
+          if (res.ok) {
+            const html = await res.text();
+            if (!isAuthRequiredResponse(res.url, html)) {
+              parsed = parseCourseAssignmentsIndexHtml(html, course.name);
+            }
+          }
+
+          // Fallback: if /mod/assign/index.php returned nothing, inspect /course/view.php
+          if (parsed.length === 0) {
+            const courseRes = await fetchWithSession(
+              `${SCELE_ORIGIN}/course/view.php?id=${course.id}`
+            );
+            if (courseRes.ok) {
+              const courseHtml = await courseRes.text();
+              if (!isAuthRequiredResponse(courseRes.url, courseHtml)) {
+                parsed = parseCoursePageAssignmentsHtml(courseHtml, course.name);
+              }
+            }
+          }
+
           results.push(...parsed);
         } catch {
           // ignore single course failure
@@ -191,10 +231,7 @@ function pickBestTitle(
   fallback: string,
   courseName: string
 ): string {
-  if (
-    candidate &&
-    candidate.toLowerCase() !== courseName.toLowerCase()
-  ) {
+  if (candidate && candidate.toLowerCase() !== courseName.toLowerCase()) {
     return candidate;
   }
   return fallback;
@@ -222,19 +259,19 @@ export async function syncSceleAssignments(
 
     const sesskey = extractSesskey(myHtml);
 
-    // 1. Discover enrolled courses (AJAX + /my/ HTML) so courses like SDA are never missed
+    // 1. Discover ALL enrolled courses (AJAX classification:'all' + /my/ + /my/courses.php + /)
     const courseMap = new Map<string, ParsedCourse>();
-    if (sesskey) {
-      const ajaxCourses = await fetchEnrolledCoursesViaAjax(sesskey);
-      for (const c of ajaxCourses) courseMap.set(c.id, c);
-    }
-    for (const c of parseEnrolledCoursesHtml(myHtml)) {
+    const [ajaxCourses, extraPageCourses] = await Promise.all([
+      sesskey ? fetchEnrolledCoursesViaAjax(sesskey) : Promise.resolve([]),
+      fetchExtraCourseLinksFromPages(),
+    ]);
+    for (const c of [...ajaxCourses, ...parseEnrolledCoursesHtml(myHtml), ...extraPageCourses]) {
       if (!courseMap.has(c.id)) courseMap.set(c.id, c);
     }
 
     // 2. Fetch assignments from ALL sources in parallel:
     //    - Paginated Calendar AJAX (up to 180 days ahead)
-    //    - Every enrolled course's /mod/assign/index.php?id=<courseId>
+    //    - Every enrolled course's /mod/assign/index.php (with /course/view.php fallback)
     //    - Upcoming calendar HTML fallback
     const [ajaxEvents, courseIndexEvents, fallback] = await Promise.all([
       sesskey ? fetchEventsViaAjax(sesskey, Math.floor(now / 1000)) : Promise.resolve([]),
@@ -251,7 +288,7 @@ export async function syncSceleAssignments(
       };
     }
 
-    // Merge all discovered events by cmid, preferring richer course-index data
+    // Merge all discovered events by cmid, preserving non-zero dueAt and richer metadata
     const mergedEvents = new Map<string, ParsedCalendarEvent>();
     for (const ev of [...fallback.events, ...ajaxEvents, ...courseIndexEvents]) {
       const prev = mergedEvents.get(ev.id);
@@ -261,6 +298,7 @@ export async function syncSceleAssignments(
         mergedEvents.set(ev.id, {
           ...prev,
           ...ev,
+          dueAt: ev.dueAt || prev.dueAt,
           title: pickBestTitle(ev.title, prev.title, ev.courseName || prev.courseName),
           courseName: ev.courseName !== 'SCELE Course' ? ev.courseName : prev.courseName,
           submissionStatus: ev.submissionStatus ?? prev.submissionStatus,
@@ -277,9 +315,9 @@ export async function syncSceleAssignments(
     for (const ev of mergedEvents.values()) {
       const cached = existingAssignments[ev.id];
 
-      // If /mod/assign/index.php already provided a known submissionStatus and dueAt,
-      // we can update directly without an extra /mod/assign/view.php request
-      if (ev.submissionStatus && ev.submissionStatus !== 'unknown' && !force) {
+      // If /mod/assign/index.php already provided both dueAt and a known submissionStatus,
+      // update directly without an extra /mod/assign/view.php request
+      if (ev.dueAt > 0 && ev.submissionStatus && ev.submissionStatus !== 'unknown' && !force) {
         skippedDetailsCount++;
         updated[ev.id] = {
           id: ev.id,
@@ -323,23 +361,28 @@ export async function syncSceleAssignments(
             }
             const parsed = parseAssignmentDetailHtml(detailHtml);
             const courseName = parsed.courseName || ev.courseName;
+            const finalDueAt = parsed.dueAt ?? (ev.dueAt || cached?.dueAt || 0);
+            if (!finalDueAt) return; // skip assignments with no due date at all
+
             fetchedDetailsCount++;
             updated[ev.id] = {
               id: ev.id,
               title: pickBestTitle(parsed.title, ev.title, courseName),
               courseName,
-              dueAt: parsed.dueAt ?? ev.dueAt,
+              dueAt: finalDueAt,
               url: ev.url,
               submissionStatus: parsed.submissionStatus,
               muted: cached?.muted ?? false,
               lastFetchedAt: now,
             };
           } catch {
+            const finalDueAt = ev.dueAt || cached?.dueAt || 0;
+            if (!finalDueAt) return;
             updated[ev.id] = {
               id: ev.id,
               title: ev.title,
               courseName: ev.courseName,
-              dueAt: ev.dueAt,
+              dueAt: finalDueAt,
               url: ev.url,
               submissionStatus: ev.submissionStatus ?? cached?.submissionStatus ?? 'unknown',
               muted: cached?.muted ?? false,

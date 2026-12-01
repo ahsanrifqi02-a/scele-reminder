@@ -29,6 +29,7 @@ export interface AppSettings {
   reminderOffsetsMinutes: number[];
   theme: 'dark' | 'light';
   notificationsEnabled: boolean;
+  hidePastAssignments: boolean;
 }
 
 export type SyncStatus = 'idle' | 'syncing' | 'ok' | 'auth_required' | 'error';

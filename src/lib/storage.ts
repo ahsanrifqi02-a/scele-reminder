@@ -5,6 +5,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   reminderOffsetsMinutes: [1440, 360, 60], // 24h, 6h, 1h
   theme: 'dark',
   notificationsEnabled: true,
+  hidePastAssignments: false,
 };
 
 export const DEFAULT_SYNC_META: SyncMeta = {

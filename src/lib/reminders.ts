@@ -67,12 +67,13 @@ export function findDueReminders(
 }
 
 /**
- * Count of unsubmitted, unmuted assignments that are overdue or due within 24 hours.
+ * Count of upcoming (not past-due) unsubmitted, unmuted assignments —
+ * matching the popup preview so past assignments are never counted on the icon badge.
  */
 export function getUrgentBadgeCount(assignments: Assignment[], now = Date.now()): number {
   return assignments.filter((a) => {
     if (a.muted || a.submissionStatus === 'submitted') return false;
-    return a.dueAt - now <= DAY_MS;
+    return a.dueAt >= now;
   }).length;
 }
 

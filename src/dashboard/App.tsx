@@ -43,7 +43,9 @@ export function App() {
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
+    const now = Date.now();
     return assignmentList.filter((a) => {
+      if (settings.hidePastAssignments && a.dueAt < now) return false;
       if (courseFilter !== 'all' && a.courseName !== courseFilter) return false;
       if (
         q &&
@@ -54,7 +56,7 @@ export function App() {
       }
       return true;
     });
-  }, [assignmentList, courseFilter, search]);
+  }, [assignmentList, courseFilter, search, settings.hidePastAssignments]);
 
   const grouped = useMemo(() => {
     const map: Record<UrgencyGroup, Assignment[]> = {
@@ -178,6 +180,21 @@ export function App() {
                 </option>
               ))}
             </select>
+
+            <button
+              onClick={() =>
+                void updateSettings({
+                  hidePastAssignments: !settings.hidePastAssignments,
+                })
+              }
+              className={`px-3.5 py-2 rounded-full text-xs font-medium transition-colors cursor-pointer ${
+                settings.hidePastAssignments
+                  ? 'bg-[#C2E7FF] dark:bg-[#004A77] text-[#001D35] dark:text-[#C2E7FF]'
+                  : 'bg-[#E9EEF6] dark:bg-[#282A2C] text-[#444746] dark:text-[#C4C7C5] hover:bg-[#DCE4F0] dark:hover:bg-[#333537]'
+              }`}
+            >
+              {settings.hidePastAssignments ? 'Past hidden' : 'Hide past'}
+            </button>
           </div>
 
           <div className="inline-flex rounded-full bg-[#E9EEF6] dark:bg-[#282A2C] p-0.5 text-xs">

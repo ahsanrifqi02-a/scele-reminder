@@ -18,9 +18,10 @@ describe('moodleParser', () => {
     expect(cleanAssignmentTitle('TP 3 - Graph is due')).toBe('TP 3 - Graph');
   });
 
-  it('parses English and Indonesian Moodle date strings', () => {
+  it('parses English and Indonesian Moodle date strings including WIB and dot times', () => {
     expect(parseMoodleDate('Friday, 4 December 2026, 11:55 PM')).toBeGreaterThan(0);
     expect(parseMoodleDate('Jumat, 4 Desember 2026, 23:55')).toBeGreaterThan(0);
+    expect(parseMoodleDate('Selasa, 15 Des 2026, 23.55 WIB')).toBeGreaterThan(0);
     expect(parseMoodleDate('-')).toBeUndefined();
   });
 
