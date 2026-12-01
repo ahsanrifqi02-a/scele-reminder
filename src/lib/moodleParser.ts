@@ -65,6 +65,8 @@ export function cleanAssignmentTitle(raw: string | null | undefined): string {
   return text
     .replace(/\s+is\s+due$/i, '')
     .replace(/\s+harus\s+dikumpulkan$/i, '')
+    .replace(/\s+closes$/i, '')
+    .replace(/\s+ditutup$/i, '')
     .trim();
 }
 
@@ -240,11 +242,16 @@ export function parseCalendarAjaxResponse(json: unknown): {
     const safeUrl = sanitizeSceleUrl(rawUrl);
     if (!safeUrl) continue;
 
+    // Skip "opens" events for quizzes so we only track closing/due deadlines
+    if (ev.eventtype === 'open') continue;
+
     const isAssign =
       ev.modulename === 'assign' || safeUrl.includes('/mod/assign/view.php');
     const isVpl =
       ev.modulename === 'vpl' || safeUrl.includes('/mod/vpl/view.php');
-    if (!isAssign && !isVpl) continue;
+    const isQuiz =
+      ev.modulename === 'quiz' || safeUrl.includes('/mod/quiz/view.php');
+    if (!isAssign && !isVpl && !isQuiz) continue;
 
     const cmid = extractCmidFromUrl(safeUrl);
     if (!cmid || seen.has(cmid)) continue;
@@ -253,7 +260,11 @@ export function parseCalendarAjaxResponse(json: unknown): {
     if (!dueAt) continue;
 
     seen.add(cmid);
-    const modPath = isVpl ? '/mod/vpl/view.php' : '/mod/assign/view.php';
+    const modPath = isQuiz
+      ? '/mod/quiz/view.php'
+      : isVpl
+      ? '/mod/vpl/view.php'
+      : '/mod/assign/view.php';
     results.push({
       id: cmid,
       title: cleanAssignmentTitle(ev.name) || `Assignment #${cmid}`,
@@ -357,7 +368,12 @@ export function parseCourseAssignmentsIndexHtml(
       .map((th) => cleanText(th.textContent).toLowerCase());
 
     const dueColIdx = headers.findIndex(
-      (h) => h.includes('due date') || h.includes('jatuh tempo')
+      (h) =>
+        h.includes('due date') ||
+        h.includes('jatuh tempo') ||
+        h.includes('quiz closes') ||
+        h.includes('closes') ||
+        h.includes('ditutup')
     );
     const statusColIdx = headers.findIndex(
       (h) => h.includes('submission') || h.includes('pengumpulan')
@@ -366,7 +382,7 @@ export function parseCourseAssignmentsIndexHtml(
     const rows = table.querySelectorAll('tbody tr, tr');
     for (const row of rows) {
       const assignLink = row.querySelector(
-        'a[href*="/mod/assign/view.php"], a[href*="/mod/vpl/view.php"]'
+        'a[href*="/mod/assign/view.php"], a[href*="/mod/vpl/view.php"], a[href*="/mod/quiz/view.php"]'
       );
       if (!assignLink) continue;
 
@@ -376,6 +392,7 @@ export function parseCourseAssignmentsIndexHtml(
       if (!cmid || seen.has(cmid)) continue;
 
       const isVpl = safeUrl.includes('/mod/vpl/view.php');
+      const isQuiz = safeUrl.includes('/mod/quiz/view.php');
       const title = cleanAssignmentTitle(assignLink.textContent) || `Assignment #${cmid}`;
       const cells = row.querySelectorAll('td');
 
@@ -388,7 +405,7 @@ export function parseCourseAssignmentsIndexHtml(
         for (const cell of cells) {
           if (
             cell.querySelector(
-              'a[href*="/mod/assign/view.php"], a[href*="/mod/vpl/view.php"]'
+              'a[href*="/mod/assign/view.php"], a[href*="/mod/vpl/view.php"], a[href*="/mod/quiz/view.php"]'
             )
           ) {
             continue;
@@ -410,7 +427,11 @@ export function parseCourseAssignmentsIndexHtml(
       }
 
       seen.add(cmid);
-      const modPath = isVpl ? '/mod/vpl/view.php' : '/mod/assign/view.php';
+      const modPath = isQuiz
+        ? '/mod/quiz/view.php'
+        : isVpl
+        ? '/mod/vpl/view.php'
+        : '/mod/assign/view.php';
       events.push({
         id: cmid,
         title,
@@ -439,7 +460,7 @@ export function parseCoursePageAssignmentsHtml(
     fallbackCourseName;
 
   const links = root.querySelectorAll(
-    'a[href*="/mod/assign/view.php"], a[href*="/mod/vpl/view.php"]'
+    'a[href*="/mod/assign/view.php"], a[href*="/mod/vpl/view.php"], a[href*="/mod/quiz/view.php"]'
   );
   const events: ParsedCalendarEvent[] = [];
   const seen = new Set<string>();
@@ -451,14 +472,19 @@ export function parseCoursePageAssignmentsHtml(
     if (!cmid || seen.has(cmid)) continue;
 
     const isVpl = safeUrl.includes('/mod/vpl/view.php');
-    // Strip Moodle's hidden " Assignment" / " Tugas" / " Virtual programming lab" accesshide suffix
+    const isQuiz = safeUrl.includes('/mod/quiz/view.php');
+    // Strip Moodle's hidden activity type accesshide suffix
     const rawTitle = cleanText(link.textContent)
-      .replace(/\s+(Assignment|Tugas|Virtual programming lab)$/i, '')
+      .replace(/\s+(Assignment|Tugas|Virtual programming lab|Quiz|Kuis)$/i, '')
       .trim();
     const title = cleanAssignmentTitle(rawTitle) || `Assignment #${cmid}`;
 
     seen.add(cmid);
-    const modPath = isVpl ? '/mod/vpl/view.php' : '/mod/assign/view.php';
+    const modPath = isQuiz
+      ? '/mod/quiz/view.php'
+      : isVpl
+      ? '/mod/vpl/view.php'
+      : '/mod/assign/view.php';
     events.push({
       id: cmid,
       title,
@@ -481,7 +507,9 @@ export function parseUpcomingCalendarHtml(html: string): ParsedCalendarEvent[] {
 
   const eventNodes = root.querySelectorAll('.event, [data-type="event"]');
   for (const node of eventNodes) {
-    const assignLink = node.querySelector('a[href*="/mod/assign/view.php"]');
+    const assignLink = node.querySelector(
+      'a[href*="/mod/assign/view.php"], a[href*="/mod/vpl/view.php"], a[href*="/mod/quiz/view.php"]'
+    );
     if (!assignLink) continue;
 
     const safeUrl = sanitizeSceleUrl(assignLink.getAttribute('href'));
@@ -489,6 +517,11 @@ export function parseUpcomingCalendarHtml(html: string): ParsedCalendarEvent[] {
 
     const cmid = extractCmidFromUrl(safeUrl);
     if (!cmid || seen.has(cmid)) continue;
+
+    const isQuiz = safeUrl.includes('/mod/quiz/view.php');
+    const isVpl = safeUrl.includes('/mod/vpl/view.php');
+    const rawLinkText = cleanText(assignLink.textContent);
+    if (isQuiz && /\bopens\b/i.test(rawLinkText)) continue;
 
     const title =
       cleanAssignmentTitle(assignLink.textContent) ||
@@ -524,12 +557,17 @@ export function parseUpcomingCalendarHtml(html: string): ParsedCalendarEvent[] {
     if (!dueAt) continue;
 
     seen.add(cmid);
+    const modPath = isQuiz
+      ? '/mod/quiz/view.php'
+      : isVpl
+      ? '/mod/vpl/view.php'
+      : '/mod/assign/view.php';
     events.push({
       id: cmid,
       title,
       courseName,
       dueAt,
-      url: `${SCELE_ORIGIN}/mod/assign/view.php?id=${cmid}`,
+      url: `${SCELE_ORIGIN}${modPath}?id=${cmid}`,
     });
   }
 
@@ -593,19 +631,35 @@ export function parseAssignmentDetailHtml(html: string): ParsedAssignmentDetail 
   let submissionStatus: SubmissionStatus = 'unknown';
   let dueAt: number | undefined;
 
-  // Moodle 4.x renders "Due: ..." inside [data-region="activity-dates"] / .activity-dates
+  // Moodle 4.x renders "Due: ..." or "Closes: ..." inside [data-region="activity-dates"] / .activity-dates
   const activityDateNodes = root.querySelectorAll(
-    '[data-region="activity-dates"] div, .activity-dates div, .description-inner div'
+    '[data-region="activity-dates"] div, .activity-dates div, .description-inner div, .quizinfo p'
   );
   for (const node of activityDateNodes) {
     const text = cleanText(node.textContent);
-    const match = text.match(/^(?:due|jatuh tempo|closes|ditutup)\s*:\s*(.+)$/i);
+    const match =
+      text.match(/^(?:due|jatuh tempo|closes|ditutup)\s*:\s*(.+)$/i) ||
+      text.match(/this quiz (?:will close|closed) on\s+(.+?)\.?$/i);
     if (match?.[1]) {
       const parsed = parseMoodleDate(match[1]);
       if (parsed) {
         dueAt = parsed;
         break;
       }
+    }
+  }
+
+  // Check Quiz attempt summary table (Finished / In progress)
+  const quizSummaryTable = root.querySelector('table.quizattemptsummary');
+  if (quizSummaryTable) {
+    const summaryText = cleanText(quizSummaryTable.textContent).toLowerCase();
+    if (summaryText.includes('finished') || summaryText.includes('selesai')) {
+      submissionStatus = 'submitted';
+    } else if (
+      summaryText.includes('in progress') ||
+      summaryText.includes('sedang berlangsung')
+    ) {
+      submissionStatus = 'draft';
     }
   }
 
@@ -634,6 +688,11 @@ export function parseAssignmentDetailHtml(html: string): ParsedAssignmentDetail 
         dueAt = parsed;
       }
     }
+  }
+
+  // If this is a quiz page with an Attempt button and no finished/in-progress attempt yet
+  if (submissionStatus === 'unknown' && root.querySelector('.quizattempt, .quizinfo')) {
+    submissionStatus = 'not_submitted';
   }
 
   return {

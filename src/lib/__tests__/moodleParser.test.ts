@@ -50,7 +50,7 @@ describe('moodleParser', () => {
     expect(extractSesskey(html)).toBe('abc123XYZ');
   });
 
-  it('parses Moodle calendar AJAX events for assignments only', () => {
+  it('parses Moodle calendar AJAX events for assignments and quiz closes (skipping quiz opens)', () => {
     const payload = [
       {
         error: false,
@@ -60,17 +60,28 @@ describe('moodleParser', () => {
               id: 1,
               name: 'TP 1 <script>xss</script> is due',
               modulename: 'assign',
+              eventtype: 'due',
               timesort: 1735689600,
               url: 'https://scele.cs.ui.ac.id/mod/assign/view.php?id=4455',
               course: { fullname: 'Dasar-Dasar Pemrograman 1' },
             },
             {
               id: 2,
-              name: 'Quiz 1',
+              name: 'Checkpoint 12: Hash Table opens',
               modulename: 'quiz',
+              eventtype: 'open',
+              timesort: 1735600000,
+              url: 'https://scele.cs.ui.ac.id/mod/quiz/view.php?id=9999',
+              course: { fullname: 'Struktur Data & Algoritma' },
+            },
+            {
+              id: 3,
+              name: 'Checkpoint 12: Hash Table closes',
+              modulename: 'quiz',
+              eventtype: 'close',
               timesort: 1735689600,
               url: 'https://scele.cs.ui.ac.id/mod/quiz/view.php?id=9999',
-              course: { fullname: 'DDP 1' },
+              course: { fullname: 'Struktur Data & Algoritma' },
             },
           ],
         },
@@ -78,13 +89,20 @@ describe('moodleParser', () => {
     ];
 
     const events = parseCalendarAjaxEvents(payload);
-    expect(events).toHaveLength(1);
+    expect(events).toHaveLength(2);
     expect(events[0]).toEqual({
       id: '4455',
       title: 'TP 1 scriptxss/script',
       courseName: 'Dasar-Dasar Pemrograman 1',
       dueAt: 1735689600 * 1000,
       url: 'https://scele.cs.ui.ac.id/mod/assign/view.php?id=4455',
+    });
+    expect(events[1]).toEqual({
+      id: '9999',
+      title: 'Checkpoint 12: Hash Table',
+      courseName: 'Struktur Data & Algoritma',
+      dueAt: 1735689600 * 1000,
+      url: 'https://scele.cs.ui.ac.id/mod/quiz/view.php?id=9999',
     });
   });
 
@@ -170,5 +188,33 @@ describe('moodleParser', () => {
       </table>
     `;
     expect(parseAssignmentDetailHtml(draftHtml).submissionStatus).toBe('draft');
+  });
+
+  it('parses Moodle Quiz detail pages (Closes date and Finished/Not attempted status)', () => {
+    const openQuizHtml = `
+      <div class="page-header-headings"><h1>Struktur Data &amp; Algoritma</h1></div>
+      <div id="region-main">
+        <h2>Checkpoint 12: Hash Table</h2>
+        <div data-region="activity-dates">
+          <div><strong>Opened:</strong> Tuesday, 1 December 2026, 6:00 PM</div>
+          <div><strong>Closes:</strong> Monday, 7 December 2026, 11:59 PM</div>
+        </div>
+        <div class="quizattempt"><button>Attempt quiz</button></div>
+      </div>
+    `;
+    const openParsed = parseAssignmentDetailHtml(openQuizHtml);
+    expect(openParsed.title).toBe('Checkpoint 12: Hash Table');
+    expect(openParsed.dueAt).toBeGreaterThan(0);
+    expect(openParsed.submissionStatus).toBe('not_submitted');
+
+    const finishedQuizHtml = `
+      <div id="region-main">
+        <h2>Checkpoint 12: Hash Table</h2>
+        <table class="quizattemptsummary">
+          <tr><td>1</td><td>Finished</td><td>100</td></tr>
+        </table>
+      </div>
+    `;
+    expect(parseAssignmentDetailHtml(finishedQuizHtml).submissionStatus).toBe('submitted');
   });
 });

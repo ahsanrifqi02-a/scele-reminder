@@ -159,9 +159,12 @@ async function fetchAllCourseAssignments(
     await Promise.all(
       batch.map(async (course) => {
         try {
-          const [assignRes, vplRes] = await Promise.all([
+          const [assignRes, vplRes, quizRes] = await Promise.all([
             fetchWithSession(`${SCELE_ORIGIN}/mod/assign/index.php?id=${course.id}`),
             fetchWithSession(`${SCELE_ORIGIN}/mod/vpl/index.php?id=${course.id}`).catch(
+              () => null
+            ),
+            fetchWithSession(`${SCELE_ORIGIN}/mod/quiz/index.php?id=${course.id}`).catch(
               () => null
             ),
           ]);
@@ -177,6 +180,12 @@ async function fetchAllCourseAssignments(
             const vplHtml = await vplRes.text();
             if (!isAuthRequiredResponse(vplRes.url, vplHtml)) {
               parsed.push(...parseCourseAssignmentsIndexHtml(vplHtml, course.name));
+            }
+          }
+          if (quizRes?.ok) {
+            const quizHtml = await quizRes.text();
+            if (!isAuthRequiredResponse(quizRes.url, quizHtml)) {
+              parsed.push(...parseCourseAssignmentsIndexHtml(quizHtml, course.name));
             }
           }
 
