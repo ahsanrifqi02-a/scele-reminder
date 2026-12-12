@@ -1,4 +1,5 @@
 import { RotateCcw, X } from 'lucide-react';
+import { useEffect, useState } from 'react';
 import { DEFAULT_SCELE_THEME } from '../../lib/storage';
 import type { SceleThemeConfig } from '../../types/assignment';
 
@@ -62,19 +63,68 @@ interface ColorPickerRowProps {
   onChange: (hex: string) => void;
 }
 
+function normalizeHexInput(raw: string): string | null {
+  const cleaned = raw.trim().replace(/^#/, '');
+  if (/^[0-9a-fA-F]{6}$/.test(cleaned)) {
+    return `#${cleaned.toUpperCase()}`;
+  }
+  if (/^[0-9a-fA-F]{3}$/.test(cleaned)) {
+    const expanded = cleaned
+      .split('')
+      .map((ch) => ch + ch)
+      .join('');
+    return `#${expanded.toUpperCase()}`;
+  }
+  return null;
+}
+
 function ColorPickerRow({ label, value, onChange }: ColorPickerRowProps) {
+  const [draft, setDraft] = useState(value.toUpperCase());
+
+  useEffect(() => {
+    setDraft(value.toUpperCase());
+  }, [value]);
+
+  const handleTextChange = (next: string) => {
+    setDraft(next);
+    const cleaned = next.trim().replace(/^#/, '');
+    if (/^[0-9a-fA-F]{6}$/.test(cleaned)) {
+      onChange(`#${cleaned.toUpperCase()}`);
+    }
+  };
+
+  const handleBlur = () => {
+    const normalized = normalizeHexInput(draft);
+    if (normalized) {
+      setDraft(normalized);
+      onChange(normalized);
+    } else {
+      setDraft(value.toUpperCase());
+    }
+  };
+
   return (
     <div className="flex items-center justify-between gap-3">
       <span className="text-sm font-medium">{label}</span>
       <div className="flex items-center gap-2">
-        <span className="text-xs font-mono text-[#5F6368] dark:text-[#9AA0A6] uppercase">
-          {value}
-        </span>
-        <label className="relative w-8 h-8 rounded-full overflow-hidden border border-[#DADCE0] dark:border-[#3C4043] cursor-pointer shadow-2xs">
+        <input
+          type="text"
+          value={draft}
+          onChange={(e) => handleTextChange(e.target.value)}
+          onBlur={handleBlur}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') handleBlur();
+          }}
+          maxLength={7}
+          spellCheck={false}
+          aria-label={`${label} hex code`}
+          className="w-[82px] px-2.5 py-1 rounded-full bg-[#E9EEF6] dark:bg-[#282A2C] text-xs font-mono text-center uppercase text-[#1F1F1F] dark:text-[#E3E3E3] border border-transparent focus:border-[#0B57D0] dark:focus:border-[#A8C7FA]"
+        />
+        <label className="relative w-8 h-8 rounded-full overflow-hidden border border-[#DADCE0] dark:border-[#3C4043] cursor-pointer shadow-2xs shrink-0">
           <input
             type="color"
             value={value}
-            onChange={(e) => onChange(e.target.value)}
+            onChange={(e) => onChange(e.target.value.toUpperCase())}
             className="absolute -inset-2 w-12 h-12 cursor-pointer border-0 p-0 bg-transparent"
             aria-label={label}
           />

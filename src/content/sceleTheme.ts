@@ -23,7 +23,7 @@ function buildThemeCss(theme: SceleThemeConfig): string {
   const text = safeHex(theme.textColor, '#E3E3E3');
   const accent = safeHex(theme.accentColor, '#A8C7FA');
   const dark = isDarkHex(bg);
-  const border = dark ? 'rgba(255, 255, 255, 0.12)' : 'rgba(0, 0, 0, 0.12)';
+  const border = dark ? 'rgba(255, 255, 255, 0.055)' : 'rgba(0, 0, 0, 0.06)';
   const muted = dark ? 'rgba(255, 255, 255, 0.65)' : 'rgba(0, 0, 0, 0.6)';
 
   return `
@@ -134,12 +134,32 @@ th,
 td,
 tr,
 hr,
+.divider,
+.dropdown-divider,
 .border,
 .border-bottom,
 .border-top,
+.border-left,
+.border-right,
+.card-header,
+.card-footer,
+.course-content li.section,
+.course-content .section,
+.course-content ul.topics li.section,
+.course-content ul.weeks li.section,
+.section li.activity,
+.section .activity,
+.activity,
+.activity-wrapper,
+.activity-item,
+.course-section-header,
 .nav-tabs,
 .nav-tabs .nav-link {
   border-color: var(--scele-border) !important;
+}
+
+hr {
+  opacity: 0.5 !important;
 }
 
 .generaltable tbody tr:nth-of-type(odd),
