@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
+  DEFAULT_SCELE_THEME,
   DEFAULT_SETTINGS,
   DEFAULT_SYNC_META,
   getAllStorage,
@@ -34,9 +35,14 @@ export function useSceleData() {
         setAssignments((changes.assignments.newValue as Record<string, Assignment>) ?? {});
       }
       if (changes.settings) {
+        const nextStored = changes.settings.newValue as Partial<AppSettings> | undefined;
         setSettings({
           ...DEFAULT_SETTINGS,
-          ...(changes.settings.newValue as Partial<AppSettings>),
+          ...nextStored,
+          sceleTheme: {
+            ...DEFAULT_SCELE_THEME,
+            ...(nextStored?.sceleTheme ?? {}),
+          },
         });
       }
       if (changes.syncMeta) {

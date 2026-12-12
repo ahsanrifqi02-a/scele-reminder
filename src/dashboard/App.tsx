@@ -1,4 +1,4 @@
-import { Moon, RefreshCw, Search, Settings, Sun } from 'lucide-react';
+import { Moon, Palette, RefreshCw, Search, Settings, Sun } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useSceleData } from '../hooks/useSceleData';
 import { SCELE_ORIGIN } from '../lib/moodleParser';
@@ -6,6 +6,7 @@ import { getUrgencyGroup } from '../lib/reminders';
 import type { Assignment, UrgencyGroup } from '../types/assignment';
 import { AssignmentCard } from './components/AssignmentCard';
 import { CalendarView } from './components/CalendarView';
+import { SceleThemeModal } from './components/SceleThemeModal';
 import { SettingsModal } from './components/SettingsModal';
 
 const SECTION_META: { key: UrgencyGroup; label: string }[] = [
@@ -32,6 +33,7 @@ export function App() {
   const [courseFilter, setCourseFilter] = useState<string>('all');
   const [search, setSearch] = useState('');
   const [showSettings, setShowSettings] = useState(false);
+  const [showThemeModal, setShowThemeModal] = useState(false);
 
   const courses = useMemo(() => {
     const set = new Set<string>();
@@ -119,6 +121,18 @@ export function App() {
               ) : (
                 <Moon className="w-4 h-4" />
               )}
+            </button>
+
+            <button
+              onClick={() => setShowThemeModal(true)}
+              className={`p-2 rounded-full transition-colors cursor-pointer ${
+                settings.sceleTheme.enabled
+                  ? 'bg-[#C2E7FF] dark:bg-[#004A77] text-[#001D35] dark:text-[#C2E7FF]'
+                  : 'text-[#444746] dark:text-[#C4C7C5] hover:bg-[#E9EEF6] dark:hover:bg-[#282A2C]'
+              }`}
+              title="Customize SCELE page theme"
+            >
+              <Palette className="w-4 h-4" />
             </button>
 
             <button
@@ -272,6 +286,14 @@ export function App() {
           onUpdate={updateSettings}
           onTestNotification={sendTestNotification}
           onClose={() => setShowSettings(false)}
+        />
+      )}
+
+      {showThemeModal && (
+        <SceleThemeModal
+          sceleTheme={settings.sceleTheme}
+          onChange={(sceleTheme) => updateSettings({ sceleTheme })}
+          onClose={() => setShowThemeModal(false)}
         />
       )}
     </div>

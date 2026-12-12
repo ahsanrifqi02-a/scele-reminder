@@ -1,10 +1,11 @@
-import { ArrowUpRight, CheckCircle2, RefreshCw } from 'lucide-react';
+import { ArrowUpRight, CheckCircle2, Palette, RefreshCw } from 'lucide-react';
 import { useSceleData } from '../hooks/useSceleData';
 import { formatCountdown, getUrgencyGroup } from '../lib/reminders';
 import { SCELE_ORIGIN } from '../lib/moodleParser';
 
 export function App() {
-  const { assignmentList, syncMeta, loading, triggerSync } = useSceleData();
+  const { assignmentList, settings, syncMeta, loading, triggerSync, updateSettings } =
+    useSceleData();
 
   const now = Date.now();
   // Popup preview only shows upcoming (not past-due) unsubmitted assignments;
@@ -39,14 +40,38 @@ export function App() {
               : 'Not synced yet'}
           </p>
         </div>
-        <button
-          onClick={() => void triggerSync(false)}
-          disabled={isSyncing}
-          className="p-2 rounded-full text-[#444746] dark:text-[#C4C7C5] hover:bg-[#E9EEF6] dark:hover:bg-[#282A2C] disabled:opacity-40 transition-colors cursor-pointer"
-          title="Sync now"
-        >
-          <RefreshCw className={`w-4 h-4 ${isSyncing ? 'animate-spin' : ''}`} />
-        </button>
+        <div className="flex items-center gap-1">
+          <button
+            onClick={() =>
+              void updateSettings({
+                sceleTheme: {
+                  ...settings.sceleTheme,
+                  enabled: !settings.sceleTheme.enabled,
+                },
+              })
+            }
+            className={`p-2 rounded-full transition-colors cursor-pointer ${
+              settings.sceleTheme.enabled
+                ? 'bg-[#C2E7FF] dark:bg-[#004A77] text-[#001D35] dark:text-[#C2E7FF]'
+                : 'text-[#444746] dark:text-[#C4C7C5] hover:bg-[#E9EEF6] dark:hover:bg-[#282A2C]'
+            }`}
+            title={
+              settings.sceleTheme.enabled
+                ? 'Disable custom SCELE theme'
+                : 'Enable custom SCELE theme'
+            }
+          >
+            <Palette className="w-4 h-4" />
+          </button>
+          <button
+            onClick={() => void triggerSync(false)}
+            disabled={isSyncing}
+            className="p-2 rounded-full text-[#444746] dark:text-[#C4C7C5] hover:bg-[#E9EEF6] dark:hover:bg-[#282A2C] disabled:opacity-40 transition-colors cursor-pointer"
+            title="Sync now"
+          >
+            <RefreshCw className={`w-4 h-4 ${isSyncing ? 'animate-spin' : ''}`} />
+          </button>
+        </div>
       </header>
 
       {/* Auth Notice */}

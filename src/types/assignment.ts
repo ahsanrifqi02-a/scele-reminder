@@ -22,6 +22,14 @@ export interface Assignment {
   lastFetchedAt: number;
 }
 
+export interface SceleThemeConfig {
+  enabled: boolean;
+  backgroundColor: string;
+  surfaceColor: string;
+  textColor: string;
+  accentColor: string;
+}
+
 export interface AppSettings {
   /** Background sync interval in minutes */
   syncIntervalMinutes: number;
@@ -32,6 +40,8 @@ export interface AppSettings {
   hidePastAssignments: boolean;
   /** Course IDs explicitly pinned (e.g. ['4230']) in case Moodle excludes them from inprogress */
   pinnedCourseIds: string[];
+  /** Custom theme injected into https://scele.cs.ui.ac.id/* */
+  sceleTheme: SceleThemeConfig;
 }
 
 export type SyncStatus = 'idle' | 'syncing' | 'ok' | 'auth_required' | 'error';

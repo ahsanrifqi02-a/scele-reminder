@@ -1,4 +1,18 @@
-import type { AppSettings, Assignment, StorageSchema, SyncMeta } from '../types/assignment';
+import type {
+  AppSettings,
+  Assignment,
+  SceleThemeConfig,
+  StorageSchema,
+  SyncMeta,
+} from '../types/assignment';
+
+export const DEFAULT_SCELE_THEME: SceleThemeConfig = {
+  enabled: false,
+  backgroundColor: '#131314',
+  surfaceColor: '#1E1F20',
+  textColor: '#E3E3E3',
+  accentColor: '#A8C7FA',
+};
 
 export const DEFAULT_SETTINGS: AppSettings = {
   syncIntervalMinutes: 15,
@@ -7,6 +21,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   notificationsEnabled: true,
   hidePastAssignments: false,
   pinnedCourseIds: ['4230'],
+  sceleTheme: DEFAULT_SCELE_THEME,
 };
 
 export const DEFAULT_SYNC_META: SyncMeta = {
@@ -33,7 +48,14 @@ export async function saveAssignments(assignments: Record<string, Assignment>): 
 export async function getSettings(): Promise<AppSettings> {
   const res = await chrome.storage.local.get(STORAGE_KEYS.settings);
   const stored = res[STORAGE_KEYS.settings] as Partial<AppSettings> | undefined;
-  return { ...DEFAULT_SETTINGS, ...stored };
+  return {
+    ...DEFAULT_SETTINGS,
+    ...stored,
+    sceleTheme: {
+      ...DEFAULT_SCELE_THEME,
+      ...(stored?.sceleTheme ?? {}),
+    },
+  };
 }
 
 export async function saveSettings(settings: AppSettings): Promise<void> {

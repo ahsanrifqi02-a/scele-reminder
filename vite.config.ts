@@ -13,11 +13,15 @@ export default defineConfig({
         popup: resolve(__dirname, 'popup.html'),
         dashboard: resolve(__dirname, 'dashboard.html'),
         background: resolve(__dirname, 'src/background/index.ts'),
+        content: resolve(__dirname, 'src/content/sceleTheme.ts'),
       },
       output: {
         entryFileNames: (chunkInfo) => {
           if (chunkInfo.name === 'background') {
             return 'background.js';
+          }
+          if (chunkInfo.name === 'content') {
+            return 'content.js';
           }
           return 'assets/[name]-[hash].js';
         },
