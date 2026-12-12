@@ -25,6 +25,10 @@ function buildThemeCss(theme: SceleThemeConfig): string {
   const dark = isDarkHex(bg);
   const border = dark ? 'rgba(255, 255, 255, 0.055)' : 'rgba(0, 0, 0, 0.06)';
   const muted = dark ? 'rgba(255, 255, 255, 0.65)' : 'rgba(0, 0, 0, 0.6)';
+  const successBg = dark ? 'rgba(48, 209, 88, 0.16)' : 'rgba(24, 128, 56, 0.12)';
+  const dangerBg = dark ? 'rgba(255, 105, 97, 0.16)' : 'rgba(217, 48, 37, 0.10)';
+  const warnBg = dark ? 'rgba(253, 214, 99, 0.14)' : 'rgba(227, 116, 0, 0.10)';
+  const infoBg = dark ? 'rgba(138, 180, 248, 0.14)' : 'rgba(11, 87, 208, 0.08)';
 
   return `
 :root {
@@ -35,6 +39,10 @@ function buildThemeCss(theme: SceleThemeConfig): string {
   --scele-accent: ${accent};
   --scele-border: ${border};
   --scele-muted: ${muted};
+  --scele-success-bg: ${successBg};
+  --scele-danger-bg: ${dangerBg};
+  --scele-warn-bg: ${warnBg};
+  --scele-info-bg: ${infoBg};
 }
 
 html,
@@ -163,13 +171,74 @@ hr {
 }
 
 .generaltable tbody tr:nth-of-type(odd),
-.table-striped tbody tr:nth-of-type(odd) {
+.generaltable tbody tr:nth-of-type(odd) > th,
+.generaltable tbody tr:nth-of-type(odd) > td,
+.table-striped tbody tr:nth-of-type(odd),
+.table-striped tbody tr:nth-of-type(odd) > th,
+.table-striped tbody tr:nth-of-type(odd) > td {
   background-color: var(--scele-bg) !important;
+  color: var(--scele-text) !important;
 }
 
 .generaltable tbody tr:nth-of-type(even),
-.table-striped tbody tr:nth-of-type(even) {
+.generaltable tbody tr:nth-of-type(even) > th,
+.generaltable tbody tr:nth-of-type(even) > td,
+.table-striped tbody tr:nth-of-type(even),
+.table-striped tbody tr:nth-of-type(even) > th,
+.table-striped tbody tr:nth-of-type(even) > td,
+.submissionstatustable td,
+.submissionstatustable th,
+.submissionstatustable td.submissionnotgraded,
+.submissionstatustable td.submissionstatus,
+.generaltable td.cell,
+.generaltable th.cell {
   background-color: var(--scele-surface) !important;
+  color: var(--scele-text) !important;
+}
+
+/* Moodle assignment semantic status cells & Bootstrap alerts */
+td.submissionstatussubmitted,
+td.submissiongraded,
+td.earlysubmission,
+.submissionstatustable td.submissionstatussubmitted,
+.submissionstatustable td.submissiongraded,
+.submissionstatustable td.earlysubmission,
+.alert-success,
+.table-success,
+.table-success > th,
+.table-success > td {
+  background-color: var(--scele-success-bg) !important;
+  color: var(--scele-text) !important;
+}
+
+td.latesubmission,
+td.overdue,
+.submissionstatustable td.latesubmission,
+.submissionstatustable td.overdue,
+.alert-danger,
+.table-danger,
+.table-danger > th,
+.table-danger > td {
+  background-color: var(--scele-danger-bg) !important;
+  color: var(--scele-text) !important;
+}
+
+td.submissionstatusdraft,
+.submissionstatustable td.submissionstatusdraft,
+.alert-warning,
+.table-warning,
+.table-warning > th,
+.table-warning > td {
+  background-color: var(--scele-warn-bg) !important;
+  color: var(--scele-text) !important;
+}
+
+.alert-info,
+.table-info,
+.table-info > th,
+.table-info > td {
+  background-color: var(--scele-info-bg) !important;
+  color: var(--scele-text) !important;
 }
 
 input,
