@@ -101,6 +101,22 @@ Then go to `chrome://extensions` and click the **Reload (↻)** icon on the exte
 
 ---
 
+## Why Isn't One of My Courses Showing Up? (How to Fix It)
+
+To avoid cluttering your dashboard with courses from previous semesters, the extension only auto-discovers courses that Moodle marks as **`In progress`**.
+
+Sometimes a lecturer duplicates a course from a previous semester or forgets to update the course start/end dates in SCELE—causing Moodle to classify that course as **Past** or **Future** instead of **In progress**, so it won't show up automatically.
+
+**How to fix it in 10 seconds:**
+1. Open the missing course on SCELE and copy its URL from the address bar (for example: `https://scele.cs.ui.ac.id/course/view.php?id=4230`).
+2. Open the extension **Dashboard** → click **Settings (⚙)** in the top-right.
+3. Scroll to **Pinned courses**, paste the course URL (or just the numeric ID like `4230`), and click **Add**.
+4. Click **Done**, then press **Sync**. That course's assignments, VPL labs, and quizzes will now always sync alongside your active courses.
+
+*(Note: Assignments or quizzes that have **no due date / closing date** set in Moodle, or deadlines hosted only on external sites like DOMjudge/Gradescope, cannot be tracked automatically.)*
+
+---
+
 ## Troubleshooting
 
 - **"SCELE session expired"**: Click **Sign in**, log in to `scele.cs.ui.ac.id` with UI SSO, then press **Sync** again.

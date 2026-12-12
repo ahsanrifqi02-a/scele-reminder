@@ -272,6 +272,151 @@ select,
 .nav-link:hover {
   background-color: var(--scele-bg) !important;
 }
+
+/* File Manager, File Upload, Drag-and-Drop & Moodle File Picker Dialogs */
+.filemanager,
+.filemanager-container,
+.fm-content-wrapper,
+.filemanager-toolbar,
+.fp-navbar,
+.fp-content,
+.fp-iconview,
+.fp-listview,
+.fp-tableview,
+.fp-pathbar,
+.fp-repo-area,
+.fp-repo-items,
+.fp-upload-form,
+.fp-formset,
+.fp-select,
+.fp-login-form,
+.fp-filename-field,
+.fp-filename,
+.fp-file,
+.fp-thumbnail,
+.dndupload-message,
+.dndupload-target,
+.dndupload-progressbars,
+.moodle-dialogue-base .moodle-dialogue-wrap,
+.moodle-dialogue-base .moodle-dialogue-hd,
+.moodle-dialogue-base .moodle-dialogue-bd,
+.moodle-dialogue-base .moodle-dialogue-ft,
+.moodle-dialogue-base .moodle-dialogue-content,
+.yui3-datatable-table,
+.yui3-datatable-header,
+.yui3-datatable-cell,
+.yui3-datatable-even .yui3-datatable-cell,
+.yui3-datatable-odd .yui3-datatable-cell {
+  background-color: var(--scele-surface) !important;
+  background-image: none !important;
+  color: var(--scele-text) !important;
+  border-color: var(--scele-border) !important;
+}
+
+.filemanager-container,
+.fp-content,
+.dndupload-target,
+.yui3-datatable-odd .yui3-datatable-cell {
+  background-color: var(--scele-bg) !important;
+}
+
+.fp-repo.active,
+.fp-repo:hover,
+.fp-file:hover,
+.fp-filename-field:hover {
+  background-color: var(--scele-bg) !important;
+}
+
+.moodle-dialogue-base .moodle-dialogue-wrap .moodle-dialogue-hd.yui3-widget-hd {
+  background: var(--scele-surface) !important;
+  color: var(--scele-text) !important;
+  border-bottom: 1px solid var(--scele-border) !important;
+}
+
+.dndupload-arrow {
+  filter: ${dark ? 'invert(0.85) opacity(0.6)' : 'none'} !important;
+}
+
+/* Atto & TinyMCE submission text editors */
+.editor_atto_wrap,
+.editor_atto_toolbar,
+.editor_atto_content_wrap,
+.editor_atto_content,
+.tox-tinymce,
+.tox .tox-editor-header,
+.tox .tox-toolbar,
+.tox .tox-toolbar__primary,
+.tox .tox-menubar,
+.tox .tox-statusbar,
+.tox .tox-edit-area {
+  background-color: var(--scele-surface) !important;
+  color: var(--scele-text) !important;
+  border-color: var(--scele-border) !important;
+}
+
+.editor_atto_content {
+  background-color: var(--scele-bg) !important;
+}
+
+.editor_atto_toolbar button,
+.tox .tox-tbtn,
+.tox .tox-mbtn {
+  color: var(--scele-text) !important;
+}
+
+.editor_atto_toolbar button .icon,
+.tox .tox-tbtn svg {
+  fill: var(--scele-text) !important;
+  color: var(--scele-text) !important;
+}
+
+/* Quiz question boxes & navigation buttons */
+.que .formulation,
+.que .info,
+.que .outcome,
+.que .comment,
+.que .history,
+.path-mod-quiz .qn_buttons .qnbutton,
+.path-mod-quiz #mod_quiz_navblock .qnbutton,
+.qnbutton {
+  background-color: var(--scele-surface) !important;
+  background-image: none !important;
+  color: var(--scele-text) !important;
+  border-color: var(--scele-border) !important;
+}
+
+.que .formulation {
+  background-color: var(--scele-bg) !important;
+}
+
+.qnbutton .trafficlight,
+.qnbutton .thispageholder {
+  border-color: var(--scele-border) !important;
+}
+
+.qnbutton.thispage .thispageholder {
+  border-color: var(--scele-accent) !important;
+}
+
+.qnbutton.answersaved .trafficlight,
+.qnbutton.complete .trafficlight {
+  background-color: var(--scele-success-bg) !important;
+}
+
+/* Calendar tables & Popovers */
+.popover-header,
+.popover-body,
+.calendartable,
+.maincalendar .calendarmonth td,
+.maincalendar .calendarmonth th {
+  background-color: var(--scele-surface) !important;
+  color: var(--scele-text) !important;
+  border-color: var(--scele-border) !important;
+}
+
+.maincalendar .calendarmonth td.today {
+  background-color: var(--scele-info-bg) !important;
+}
 `;
 }
 

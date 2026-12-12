@@ -134,15 +134,26 @@ export function App() {
                       {isDraft ? ' · Draft' : ''}
                     </p>
                   </div>
-                  <span
-                    className={`text-[11px] font-medium shrink-0 mt-0.5 tabular-nums ${
-                      isToday
-                        ? 'text-[#B06000] dark:text-[#FDD663]'
-                        : 'text-[#5F6368] dark:text-[#9AA0A6]'
-                    }`}
-                  >
-                    {formatCountdown(item.dueAt, now)}
-                  </span>
+                  <div className="shrink-0 text-right mt-0.5">
+                    <p
+                      className={`text-[11px] font-medium tabular-nums ${
+                        isToday
+                          ? 'text-[#B06000] dark:text-[#FDD663]'
+                          : 'text-[#1F1F1F] dark:text-[#E3E3E3]'
+                      }`}
+                    >
+                      {formatCountdown(item.dueAt, now)}
+                    </p>
+                    <p className="text-[10px] text-[#5F6368] dark:text-[#9AA0A6] tabular-nums mt-0.5">
+                      {new Date(item.dueAt).toLocaleString([], {
+                        weekday: 'short',
+                        month: 'short',
+                        day: 'numeric',
+                        hour: '2-digit',
+                        minute: '2-digit',
+                      })}
+                    </p>
+                  </div>
                 </a>
               );
             })}

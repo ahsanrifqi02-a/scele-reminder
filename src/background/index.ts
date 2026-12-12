@@ -15,6 +15,9 @@ import {
 
 const SYNC_ALARM = 'scele-sync';
 const REMINDER_ALARM = 'scele-reminder-check';
+const THIRTY_DAYS_MS = 30 * 24 * 60 * 60 * 1000;
+
+let isSyncInFlight = false;
 
 async function ensureAlarms(): Promise<void> {
   const settings = await getSettings();
@@ -62,8 +65,14 @@ async function checkAndSendReminders(): Promise<void> {
 
   if (dueReminders.length === 0) return;
 
-  const updatedKeys = { ...notifiedKeys };
+  const updatedKeys: Record<string, number> = {};
   const now = Date.now();
+  // Prune stale notification keys older than 30 days
+  for (const [k, ts] of Object.entries(notifiedKeys)) {
+    if (now - ts < THIRTY_DAYS_MS) {
+      updatedKeys[k] = ts;
+    }
+  }
 
   for (const item of dueReminders) {
     const notificationId = `scele-assign:${item.assignment.id}:${item.offsetMinutes}`;
@@ -85,33 +94,40 @@ async function checkAndSendReminders(): Promise<void> {
 }
 
 async function runSync(force = false): Promise<void> {
-  await saveSyncMeta({ lastSyncAt: Date.now(), status: 'syncing' });
-  const [existing, settings] = await Promise.all([getAssignments(), getSettings()]);
-  const result = await syncSceleAssignments(existing, {
-    force,
-    pinnedCourseIds: settings.pinnedCourseIds,
-  });
+  if (isSyncInFlight) return;
+  isSyncInFlight = true;
 
-  if (result.status === 'ok') {
-    await saveAssignments(result.assignments);
-    await saveSyncMeta({
-      lastSyncAt: Date.now(),
-      status: 'ok',
+  try {
+    await saveSyncMeta({ lastSyncAt: Date.now(), status: 'syncing' });
+    const [existing, settings] = await Promise.all([getAssignments(), getSettings()]);
+    const result = await syncSceleAssignments(existing, {
+      force,
+      pinnedCourseIds: settings.pinnedCourseIds,
     });
-    await updateBadge();
-    await checkAndSendReminders();
-  } else if (result.status === 'auth_required') {
-    await saveSyncMeta({
-      lastSyncAt: Date.now(),
-      status: 'auth_required',
-      errorMessage: 'Please log in to scele.cs.ui.ac.id',
-    });
-  } else {
-    await saveSyncMeta({
-      lastSyncAt: Date.now(),
-      status: 'error',
-      errorMessage: result.errorMessage ?? 'Sync failed',
-    });
+
+    if (result.status === 'ok') {
+      await saveAssignments(result.assignments);
+      await saveSyncMeta({
+        lastSyncAt: Date.now(),
+        status: 'ok',
+      });
+      await updateBadge();
+      await checkAndSendReminders();
+    } else if (result.status === 'auth_required') {
+      await saveSyncMeta({
+        lastSyncAt: Date.now(),
+        status: 'auth_required',
+        errorMessage: 'Please log in to scele.cs.ui.ac.id',
+      });
+    } else {
+      await saveSyncMeta({
+        lastSyncAt: Date.now(),
+        status: 'error',
+        errorMessage: result.errorMessage ?? 'Sync failed',
+      });
+    }
+  } finally {
+    isSyncInFlight = false;
   }
 }
 

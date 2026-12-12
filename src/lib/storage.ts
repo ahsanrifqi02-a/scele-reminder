@@ -20,7 +20,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   theme: 'dark',
   notificationsEnabled: true,
   hidePastAssignments: false,
-  pinnedCourseIds: ['4230'],
+  pinnedCourseIds: [],
   sceleTheme: DEFAULT_SCELE_THEME,
 };
 
