@@ -41,7 +41,7 @@ export function findDueReminders(
   const dueReminders: DueReminder[] = [];
 
   for (const assignment of assignments) {
-    if (assignment.muted) continue;
+    if (assignment.muted || assignment.ignored) continue;
     if (assignment.submissionStatus === 'submitted') continue;
 
     const msRemaining = assignment.dueAt - now;
@@ -72,7 +72,7 @@ export function findDueReminders(
  */
 export function getUrgentBadgeCount(assignments: Assignment[], now = Date.now()): number {
   return assignments.filter((a) => {
-    if (a.muted || a.submissionStatus === 'submitted') return false;
+    if (a.muted || a.ignored || a.submissionStatus === 'submitted') return false;
     return a.dueAt >= now;
   }).length;
 }

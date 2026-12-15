@@ -1,13 +1,18 @@
-import { BellOff, BellRing, Check, ExternalLink } from 'lucide-react';
+import { BellOff, BellRing, Check, ExternalLink, Eye, EyeOff } from 'lucide-react';
 import { formatCountdown, getUrgencyGroup } from '../../lib/reminders';
 import type { Assignment } from '../../types/assignment';
 
 interface AssignmentCardProps {
   assignment: Assignment;
   onToggleMute: (id: string) => void;
+  onToggleIgnore: (id: string) => void;
 }
 
-export function AssignmentCard({ assignment, onToggleMute }: AssignmentCardProps) {
+export function AssignmentCard({
+  assignment,
+  onToggleMute,
+  onToggleIgnore,
+}: AssignmentCardProps) {
   const urgency = getUrgencyGroup(assignment);
   const isSubmitted = assignment.submissionStatus === 'submitted';
   const isDraft = assignment.submissionStatus === 'draft';
@@ -101,17 +106,33 @@ export function AssignmentCard({ assignment, onToggleMute }: AssignmentCardProps
           </p>
         </div>
 
-        <button
-          onClick={() => onToggleMute(assignment.id)}
-          title={assignment.muted ? 'Unmute reminders' : 'Mute reminders'}
-          className="p-2 rounded-full text-[#5F6368] dark:text-[#9AA0A6] hover:text-[#1F1F1F] dark:hover:text-[#E3E3E3] hover:bg-[#E1E5EA] dark:hover:bg-[#333537] opacity-60 group-hover:opacity-100 transition-all cursor-pointer"
-        >
-          {assignment.muted ? (
-            <BellOff className="w-3.5 h-3.5" />
-          ) : (
-            <BellRing className="w-3.5 h-3.5" />
+        <div className="flex items-center gap-0.5">
+          {!assignment.ignored && (
+            <button
+              onClick={() => onToggleMute(assignment.id)}
+              title={assignment.muted ? 'Unmute reminders' : 'Mute reminders'}
+              className="p-2 rounded-full text-[#5F6368] dark:text-[#9AA0A6] hover:text-[#1F1F1F] dark:hover:text-[#E3E3E3] hover:bg-[#E1E5EA] dark:hover:bg-[#333537] opacity-60 group-hover:opacity-100 transition-all cursor-pointer"
+            >
+              {assignment.muted ? (
+                <BellOff className="w-3.5 h-3.5" />
+              ) : (
+                <BellRing className="w-3.5 h-3.5" />
+              )}
+            </button>
           )}
-        </button>
+
+          <button
+            onClick={() => onToggleIgnore(assignment.id)}
+            title={assignment.ignored ? 'Restore assignment' : 'Ignore assignment'}
+            className="p-2 rounded-full text-[#5F6368] dark:text-[#9AA0A6] hover:text-[#1F1F1F] dark:hover:text-[#E3E3E3] hover:bg-[#E1E5EA] dark:hover:bg-[#333537] opacity-60 group-hover:opacity-100 transition-all cursor-pointer"
+          >
+            {assignment.ignored ? (
+              <Eye className="w-3.5 h-3.5" />
+            ) : (
+              <EyeOff className="w-3.5 h-3.5" />
+            )}
+          </button>
+        </div>
       </div>
     </div>
   );

@@ -26,14 +26,21 @@ export function App() {
     triggerSync,
     updateSettings,
     toggleMute,
+    toggleIgnore,
     sendTestNotification,
   } = useSceleData();
 
   const [view, setView] = useState<'timeline' | 'calendar'>('timeline');
   const [courseFilter, setCourseFilter] = useState<string>('all');
   const [search, setSearch] = useState('');
+  const [showIgnored, setShowIgnored] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
   const [showThemeModal, setShowThemeModal] = useState(false);
+
+  const ignoredCount = useMemo(
+    () => assignmentList.filter((a) => a.ignored).length,
+    [assignmentList]
+  );
 
   const courses = useMemo(() => {
     const set = new Set<string>();
@@ -47,7 +54,12 @@ export function App() {
     const q = search.trim().toLowerCase();
     const now = Date.now();
     return assignmentList.filter((a) => {
-      if (settings.hidePastAssignments && a.dueAt < now) return false;
+      if (showIgnored) {
+        if (!a.ignored) return false;
+      } else {
+        if (a.ignored) return false;
+        if (settings.hidePastAssignments && a.dueAt < now) return false;
+      }
       if (courseFilter !== 'all' && a.courseName !== courseFilter) return false;
       if (
         q &&
@@ -58,7 +70,7 @@ export function App() {
       }
       return true;
     });
-  }, [assignmentList, courseFilter, search, settings.hidePastAssignments]);
+  }, [assignmentList, courseFilter, search, settings.hidePastAssignments, showIgnored]);
 
   const grouped = useMemo(() => {
     const map: Record<UrgencyGroup, Assignment[]> = {
@@ -202,13 +214,26 @@ export function App() {
                 })
               }
               className={`px-3.5 py-2 rounded-full text-xs font-medium transition-colors cursor-pointer ${
-                settings.hidePastAssignments
+                settings.hidePastAssignments && !showIgnored
                   ? 'bg-[#C2E7FF] dark:bg-[#004A77] text-[#001D35] dark:text-[#C2E7FF]'
                   : 'bg-[#E9EEF6] dark:bg-[#282A2C] text-[#444746] dark:text-[#C4C7C5] hover:bg-[#DCE4F0] dark:hover:bg-[#333537]'
               }`}
             >
               {settings.hidePastAssignments ? 'Past hidden' : 'Hide past'}
             </button>
+
+            {(ignoredCount > 0 || showIgnored) && (
+              <button
+                onClick={() => setShowIgnored((v) => !v)}
+                className={`px-3.5 py-2 rounded-full text-xs font-medium transition-colors cursor-pointer ${
+                  showIgnored
+                    ? 'bg-[#C2E7FF] dark:bg-[#004A77] text-[#001D35] dark:text-[#C2E7FF]'
+                    : 'bg-[#E9EEF6] dark:bg-[#282A2C] text-[#444746] dark:text-[#C4C7C5] hover:bg-[#DCE4F0] dark:hover:bg-[#333537]'
+                }`}
+              >
+                Ignored ({ignoredCount})
+              </button>
+            )}
           </div>
 
           <div className="inline-flex rounded-full bg-[#E9EEF6] dark:bg-[#282A2C] p-0.5 text-xs">
@@ -249,6 +274,27 @@ export function App() {
               Sign in to scele.cs.ui.ac.id and press Sync to load your deadlines.
             </p>
           </div>
+        ) : showIgnored ? (
+          <section className="space-y-2">
+            <div className="px-2 flex items-center justify-between">
+              <h2 className="font-google-display text-[13px] font-medium text-[#444746] dark:text-[#C4C7C5]">
+                Ignored
+              </h2>
+              <span className="text-xs text-[#5F6368] dark:text-[#9AA0A6] tabular-nums">
+                {filtered.length}
+              </span>
+            </div>
+            <div className="rounded-3xl bg-white dark:bg-[#1E1F20] border border-[#E0E3E7] dark:border-[#2E3033] divide-y divide-[#ECEFF1] dark:divide-[#2E3033] overflow-hidden">
+              {filtered.map((a) => (
+                <AssignmentCard
+                  key={a.id}
+                  assignment={a}
+                  onToggleMute={(id) => void toggleMute(id)}
+                  onToggleIgnore={(id) => void toggleIgnore(id)}
+                />
+              ))}
+            </div>
+          </section>
         ) : (
           <div className="space-y-6">
             {SECTION_META.map((sec) => {
@@ -270,6 +316,7 @@ export function App() {
                         key={a.id}
                         assignment={a}
                         onToggleMute={(id) => void toggleMute(id)}
+                        onToggleIgnore={(id) => void toggleIgnore(id)}
                       />
                     ))}
                   </div>

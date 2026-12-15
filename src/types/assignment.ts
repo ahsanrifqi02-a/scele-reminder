@@ -18,6 +18,8 @@ export interface Assignment {
   submissionStatus: SubmissionStatus;
   /** User manually marked done or muted reminders */
   muted: boolean;
+  /** User ignored this assignment (hidden from popup, dashboard, badge, and reminders) */
+  ignored?: boolean;
   /** Last time this assignment's detail page was fetched (epoch ms) */
   lastFetchedAt: number;
 }

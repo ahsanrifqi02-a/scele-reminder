@@ -91,6 +91,20 @@ export function useSceleData() {
     [assignments]
   );
 
+  const toggleIgnore = useCallback(
+    async (id: string) => {
+      const target = assignments[id];
+      if (!target) return;
+      const nextMap = {
+        ...assignments,
+        [id]: { ...target, ignored: !target.ignored },
+      };
+      setAssignments(nextMap);
+      await saveAssignments(nextMap);
+    },
+    [assignments]
+  );
+
   const sendTestNotification = useCallback(async () => {
     await chrome.runtime.sendMessage({ type: 'TEST_NOTIFICATION' });
   }, []);
@@ -104,6 +118,7 @@ export function useSceleData() {
     triggerSync,
     updateSettings,
     toggleMute,
+    toggleIgnore,
     sendTestNotification,
   };
 }

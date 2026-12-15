@@ -335,6 +335,7 @@ export async function syncSceleAssignments(
           url: ev.url,
           submissionStatus: ev.submissionStatus,
           muted: cached?.muted ?? false,
+          ignored: cached?.ignored ?? false,
           lastFetchedAt: now,
         };
         continue;
@@ -381,6 +382,7 @@ export async function syncSceleAssignments(
               url: ev.url,
               submissionStatus: parsed.submissionStatus,
               muted: cached?.muted ?? false,
+              ignored: cached?.ignored ?? false,
               lastFetchedAt: now,
             };
           } catch {
@@ -394,6 +396,7 @@ export async function syncSceleAssignments(
               url: ev.url,
               submissionStatus: ev.submissionStatus ?? cached?.submissionStatus ?? 'unknown',
               muted: cached?.muted ?? false,
+              ignored: cached?.ignored ?? false,
               lastFetchedAt: cached?.lastFetchedAt ?? now,
             };
           }

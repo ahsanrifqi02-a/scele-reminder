@@ -54,9 +54,10 @@ describe('reminders & incremental sync', () => {
     );
     expect(second).toHaveLength(0);
 
-    // Submitted or muted assignments should not trigger reminders
+    // Submitted, muted, or ignored assignments should not trigger reminders
     const submitted = makeAssignment({ submissionStatus: 'submitted', dueAt: NOW + HOUR });
-    expect(findDueReminders([submitted], offsets, {}, NOW)).toHaveLength(0);
+    const ignored = makeAssignment({ ignored: true, dueAt: NOW + HOUR });
+    expect(findDueReminders([submitted, ignored], offsets, {}, NOW)).toHaveLength(0);
   });
 
   it('computes urgency groups and badge counts', () => {
@@ -67,11 +68,12 @@ describe('reminders & incremental sync', () => {
       dueAt: NOW + HOUR,
       submissionStatus: 'submitted',
     });
+    const ignored = makeAssignment({ id: '4', dueAt: NOW + 2 * HOUR, ignored: true });
 
     expect(getUrgencyGroup(overdue, NOW)).toBe('overdue');
     expect(getUrgencyGroup(today, NOW)).toBe('due_today');
     expect(getUrgencyGroup(submitted, NOW)).toBe('submitted');
-    // Badge count only counts upcoming (not past/overdue) unsubmitted assignments
-    expect(getUrgentBadgeCount([overdue, today, submitted], NOW)).toBe(1);
+    // Badge count only counts upcoming (not past/overdue, not ignored) unsubmitted assignments
+    expect(getUrgentBadgeCount([overdue, today, submitted, ignored], NOW)).toBe(1);
   });
 });
