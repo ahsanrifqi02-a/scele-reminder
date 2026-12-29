@@ -1,25 +1,45 @@
-import { BookOpen, Moon, Palette, RefreshCw, Search, Settings, Sun } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import {
+  AlertCircle,
+  Calendar,
+  EyeOff,
+  FolderDown,
+  ListChecks,
+  Moon,
+  Palette,
+  RefreshCw,
+  Search,
+  Settings,
+  Sun,
+} from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import {
+  Badge,
+  Button,
+  Card,
+  Input,
+  Select,
+  Tabs,
+  Toast,
+  Tooltip,
+  type BadgeTone,
+  type ToastData,
+} from '../components/ui';
 import { useSceleData } from '../hooks/useSceleData';
 import { SCELE_ORIGIN } from '../lib/moodleParser';
-import { getUrgencyGroup, isCourseHidden } from '../lib/reminders';
+import { getUrgencyGroup } from '../lib/reminders';
 import type { Assignment, UrgencyGroup } from '../types/assignment';
 import { AssignmentCard } from './components/AssignmentCard';
 import { CalendarView } from './components/CalendarView';
-import {
-  CourseSelectorModal,
-  type SelectableCourse,
-} from './components/CourseSelectorModal';
 import { MaterialsView } from './components/MaterialsView';
 import { SceleThemeModal } from './components/SceleThemeModal';
 import { SettingsModal } from './components/SettingsModal';
 
-const SECTION_META: { key: UrgencyGroup; label: string }[] = [
-  { key: 'overdue', label: 'Overdue' },
-  { key: 'due_today', label: 'Today' },
-  { key: 'this_week', label: 'This week' },
-  { key: 'later', label: 'Upcoming' },
-  { key: 'submitted', label: 'Submitted' },
+const SECTION_META: { key: UrgencyGroup; label: string; tone: BadgeTone }[] = [
+  { key: 'overdue', label: 'Overdue', tone: 'danger' },
+  { key: 'due_today', label: 'Due Today', tone: 'warning' },
+  { key: 'this_week', label: 'This Week', tone: 'primary' },
+  { key: 'later', label: 'Upcoming', tone: 'neutral' },
+  { key: 'submitted', label: 'Submitted', tone: 'success' },
 ];
 
 export function App() {
@@ -44,99 +64,42 @@ export function App() {
   const [courseFilter, setCourseFilter] = useState<string>('all');
   const [search, setSearch] = useState('');
   const [showIgnored, setShowIgnored] = useState(false);
-  const [showSettings, setShowSettings] = useState(false);
+  const [showSettings, setShowSettings] = useState(
+    () => window.location.hash === '#settings'
+  );
   const [showThemeModal, setShowThemeModal] = useState(false);
-  const [showCourseSelector, setShowCourseSelector] = useState(false);
+  const [toast, setToast] = useState<ToastData | null>(null);
 
-  const allSelectableCourses = useMemo<SelectableCourse[]>(() => {
-    const now = Date.now();
-    const map = new Map<string, SelectableCourse>();
-
-    for (const c of enrolledCourses) {
-      if (!c.name) continue;
-      if (!map.has(c.name)) {
-        map.set(c.name, { name: c.name, totalCount: 0, upcomingCount: 0 });
-      }
+  useEffect(() => {
+    if (window.location.hash === '#settings') {
+      window.history.replaceState(null, '', window.location.pathname);
     }
-
-    for (const a of assignmentList) {
-      if (!a.courseName) continue;
-      const entry = map.get(a.courseName) ?? {
-        name: a.courseName,
-        totalCount: 0,
-        upcomingCount: 0,
-      };
-      entry.totalCount += 1;
-      if (
-        !a.ignored &&
-        a.submissionStatus !== 'submitted' &&
-        a.dueAt >= now
-      ) {
-        entry.upcomingCount += 1;
-      }
-      map.set(a.courseName, entry);
-    }
-
-    return Array.from(map.values()).sort((a, b) => a.name.localeCompare(b.name));
-  }, [enrolledCourses, assignmentList]);
-
-  const activeCourseCount = useMemo(
-    () =>
-      allSelectableCourses.filter(
-        (c) => !isCourseHidden(c.name, settings.hiddenCourses)
-      ).length,
-    [allSelectableCourses, settings.hiddenCourses]
-  );
-
-  const hasHiddenCourses =
-    allSelectableCourses.length > 0 &&
-    activeCourseCount < allSelectableCourses.length;
-
-  const visibleAssignments = useMemo(
-    () =>
-      assignmentList.filter(
-        (a) => !isCourseHidden(a.courseName, settings.hiddenCourses)
-      ),
-    [assignmentList, settings.hiddenCourses]
-  );
-
-  const visibleEnrolledCourses = useMemo(
-    () =>
-      enrolledCourses.filter(
-        (c) => !isCourseHidden(c.name, settings.hiddenCourses)
-      ),
-    [enrolledCourses, settings.hiddenCourses]
-  );
+  }, []);
 
   const ignoredCount = useMemo(
-    () => visibleAssignments.filter((a) => a.ignored).length,
-    [visibleAssignments]
+    () => assignmentList.filter((a) => a.ignored).length,
+    [assignmentList]
   );
 
   const courses = useMemo(() => {
     const set = new Set<string>();
-    for (const a of visibleAssignments) {
+    for (const a of assignmentList) {
       if (a.courseName) set.add(a.courseName);
     }
     return Array.from(set).sort();
-  }, [visibleAssignments]);
-
-  const activeCourseFilter =
-    courseFilter !== 'all' && courses.includes(courseFilter)
-      ? courseFilter
-      : 'all';
+  }, [assignmentList]);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     const now = Date.now();
-    return visibleAssignments.filter((a) => {
+    return assignmentList.filter((a) => {
       if (showIgnored) {
         if (!a.ignored) return false;
       } else {
         if (a.ignored) return false;
         if (settings.hidePastAssignments && a.dueAt < now) return false;
       }
-      if (activeCourseFilter !== 'all' && a.courseName !== activeCourseFilter) return false;
+      if (courseFilter !== 'all' && a.courseName !== courseFilter) return false;
       if (
         q &&
         !a.title.toLowerCase().includes(q) &&
@@ -146,13 +109,7 @@ export function App() {
       }
       return true;
     });
-  }, [
-    visibleAssignments,
-    activeCourseFilter,
-    search,
-    settings.hidePastAssignments,
-    showIgnored,
-  ]);
+  }, [assignmentList, courseFilter, search, settings.hidePastAssignments, showIgnored]);
 
   const grouped = useMemo(() => {
     const map: Record<UrgencyGroup, Assignment[]> = {
@@ -169,231 +126,292 @@ export function App() {
   }, [filtered]);
 
   const isSyncing = syncMeta.status === 'syncing';
+  const hasFilters = search.trim().length > 0 || courseFilter !== 'all';
+
+  const handleToggleMute = (id: string) => {
+    const target = assignmentList.find((a) => a.id === id);
+    void toggleMute(id);
+    if (!target) return;
+    setToast({
+      id: Date.now(),
+      message: target.muted
+        ? `Unmuted "${target.title}"`
+        : `Muted "${target.title}"`,
+      tone: 'info',
+      actionLabel: 'Undo',
+      onAction: () => void toggleMute(id),
+    });
+  };
+
+  const handleToggleIgnore = (id: string) => {
+    const target = assignmentList.find((a) => a.id === id);
+    void toggleIgnore(id);
+    if (!target) return;
+    setToast({
+      id: Date.now(),
+      message: target.ignored
+        ? `Restored "${target.title}"`
+        : `Ignored "${target.title}"`,
+      tone: 'info',
+      actionLabel: 'Undo',
+      onAction: () => void toggleIgnore(id),
+    });
+  };
+
+  const statusText = isSyncing
+    ? 'Syncing...'
+    : syncMeta.status === 'auth_required'
+      ? 'Sign-in required'
+      : syncMeta.status === 'error'
+        ? 'Sync failed'
+        : syncMeta.lastSyncAt
+          ? `Synced ${new Date(syncMeta.lastSyncAt).toLocaleString([], {
+              month: 'short',
+              day: 'numeric',
+              hour: '2-digit',
+              minute: '2-digit',
+            })}`
+          : 'Not synced yet';
+
+  const statusDot =
+    syncMeta.status === 'auth_required'
+      ? 'bg-[var(--warning)]'
+      : syncMeta.status === 'error'
+        ? 'bg-[var(--danger)]'
+        : isSyncing
+          ? 'bg-[var(--accent)]'
+          : syncMeta.lastSyncAt
+            ? 'bg-[var(--success)]'
+            : 'bg-[var(--text-muted)]';
 
   return (
-    <div className="min-h-screen bg-[#F8FAFD] dark:bg-[#131314] text-[#1F1F1F] dark:text-[#E3E3E3]">
-      {/* Google Workspace App Bar */}
-      <header className="sticky top-0 z-30 border-b border-[#E0E3E7] dark:border-[#2E3033] bg-[#F8FAFD]/90 dark:bg-[#131314]/90 backdrop-blur-md">
-        <div className="max-w-3xl mx-auto px-5 py-3 flex items-center justify-between gap-4">
-          <div>
-            <h1 className="font-google-display text-[19px] font-medium tracking-[-0.01em]">
-              SCELE Tasks
+    <div className="min-h-screen bg-[var(--bg-canvas)] text-[var(--text-primary)]">
+      {/* Persistent App Header */}
+      <header className="sticky top-0 z-30 border-b border-[var(--border-default)] bg-[var(--bg-surface)]">
+        <div className="max-w-[880px] mx-auto px-4 py-3 flex items-center justify-between gap-4">
+          <div className="min-w-0">
+            <h1 className="text-[20px] font-semibold leading-[1.3] tracking-[-0.01em] truncate">
+              SCELE-Reminder
             </h1>
-            <p className="text-[11px] text-[#5F6368] dark:text-[#9AA0A6]">
-              {syncMeta.lastSyncAt
-                ? `Synced ${new Date(syncMeta.lastSyncAt).toLocaleString([], {
-                    month: 'short',
-                    day: 'numeric',
-                    hour: '2-digit',
-                    minute: '2-digit',
-                  })}`
-                : 'Not synced yet'}
-            </p>
+            <div className="flex items-center gap-2 mt-1">
+              <span className={`w-2 h-2 rounded-[var(--radius-pill)] shrink-0 ${statusDot}`} />
+              <span className="text-[12px] leading-[1.3] text-[var(--text-muted)]">
+                {statusText}
+              </span>
+            </div>
           </div>
 
-          <div className="flex items-center gap-1.5">
-            <button
-              onClick={() => void triggerSync(false)}
+          <div className="flex items-center gap-2 shrink-0">
+            <Button
+              variant="primary"
+              size="md"
               disabled={isSyncing}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#0B57D0] dark:bg-[#A8C7FA] text-white dark:text-[#062E6F] hover:opacity-90 text-xs font-medium disabled:opacity-50 transition-opacity cursor-pointer"
+              onClick={() => void triggerSync(false)}
             >
-              <RefreshCw className={`w-3.5 h-3.5 ${isSyncing ? 'animate-spin' : ''}`} />
+              <RefreshCw className={`w-4 h-4 ${isSyncing ? 'animate-spin' : ''}`} />
               {isSyncing ? 'Syncing' : 'Sync'}
-            </button>
+            </Button>
 
-            <button
-              onClick={() =>
-                void updateSettings({
-                  theme: settings.theme === 'dark' ? 'light' : 'dark',
-                })
+            <Tooltip
+              content={
+                settings.theme === 'dark'
+                  ? 'Switch to light mode'
+                  : 'Switch to dark mode'
               }
-              className="p-2 rounded-full text-[#444746] dark:text-[#C4C7C5] hover:bg-[#E9EEF6] dark:hover:bg-[#282A2C] transition-colors cursor-pointer"
-              title="Toggle appearance"
+              align="right"
             >
-              {settings.theme === 'dark' ? (
-                <Sun className="w-4 h-4" />
-              ) : (
-                <Moon className="w-4 h-4" />
-              )}
-            </button>
+              <Button
+                variant="ghost"
+                size="icon"
+                onClick={() =>
+                  void updateSettings({
+                    theme: settings.theme === 'dark' ? 'light' : 'dark',
+                  })
+                }
+                aria-label={
+                  settings.theme === 'dark'
+                    ? 'Switch to light mode'
+                    : 'Switch to dark mode'
+                }
+              >
+                {settings.theme === 'dark' ? (
+                  <Sun className="w-4 h-4" />
+                ) : (
+                  <Moon className="w-4 h-4" />
+                )}
+              </Button>
+            </Tooltip>
 
-            <button
-              onClick={() => setShowThemeModal(true)}
-              className={`p-2 rounded-full transition-colors cursor-pointer ${
-                settings.sceleTheme.enabled
-                  ? 'bg-[#C2E7FF] dark:bg-[#004A77] text-[#001D35] dark:text-[#C2E7FF]'
-                  : 'text-[#444746] dark:text-[#C4C7C5] hover:bg-[#E9EEF6] dark:hover:bg-[#282A2C]'
-              }`}
-              title="Customize SCELE page theme"
-            >
-              <Palette className="w-4 h-4" />
-            </button>
+            <Tooltip content="Customize SCELE page theme" align="right">
+              <Button
+                variant="ghost"
+                size="icon"
+                active={settings.sceleTheme.enabled}
+                onClick={() => setShowThemeModal(true)}
+                aria-label="Customize SCELE page theme"
+              >
+                <Palette className="w-4 h-4" />
+              </Button>
+            </Tooltip>
 
-            <button
-              onClick={() => setShowSettings(true)}
-              className="p-2 rounded-full text-[#444746] dark:text-[#C4C7C5] hover:bg-[#E9EEF6] dark:hover:bg-[#282A2C] transition-colors cursor-pointer"
-              title="Settings"
-            >
-              <Settings className="w-4 h-4" />
-            </button>
+            <Tooltip content="Settings" align="right">
+              <Button
+                variant="ghost"
+                size="icon"
+                onClick={() => setShowSettings(true)}
+                aria-label="Open settings"
+              >
+                <Settings className="w-4 h-4" />
+              </Button>
+            </Tooltip>
           </div>
         </div>
       </header>
 
-      <main className="max-w-3xl mx-auto px-5 py-6 space-y-6">
-        {/* Session Expired Notice */}
+      <main className="max-w-[880px] mx-auto p-4 space-y-6">
+        {/* Session Expired / Error Banner */}
         {syncMeta.status === 'auth_required' && (
-          <div className="px-5 py-3.5 rounded-2xl bg-[#E9EEF6] dark:bg-[#282A2C] flex flex-wrap items-center justify-between gap-3">
-            <p className="text-xs text-[#444746] dark:text-[#C4C7C5]">
-              Your SCELE session expired. Sign in to{' '}
-              <span className="text-[#1F1F1F] dark:text-[#E3E3E3] font-medium">
-                scele.cs.ui.ac.id
-              </span>{' '}
-              and sync again.
-            </p>
+          <Card className="bg-[var(--warning-soft)] flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-start gap-2 min-w-0">
+              <AlertCircle className="w-5 h-5 text-[var(--warning)] shrink-0 mt-0.5" />
+              <div className="space-y-1">
+                <p className="text-[14px] font-semibold leading-[1.3] text-[var(--warning-text)]">
+                  SCELE session expired
+                </p>
+                <p className="text-[12px] leading-[1.5] text-[var(--warning-text)]">
+                  Sign in to scele.cs.ui.ac.id in a browser tab, then click Sync to update
+                  your assignments and courses.
+                </p>
+              </div>
+            </div>
             <a
               href={`${SCELE_ORIGIN}/my/`}
               target="_blank"
               rel="noreferrer"
-              className="text-xs font-medium text-[#0B57D0] dark:text-[#A8C7FA] hover:underline"
+              className="inline-flex items-center justify-center h-[32px] px-3 rounded-[var(--radius-md)] text-[12px] font-medium bg-[var(--bg-surface)] text-[var(--text-primary)] border border-[var(--border-default)] hover:bg-[var(--bg-hover)] transition-colors duration-150 shrink-0"
             >
               Sign in to SCELE
             </a>
-          </div>
+          </Card>
         )}
 
-        {/* Google Pill Search & Controls */}
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          {view !== 'materials' ? (
-            <div className="flex flex-wrap items-center gap-2 flex-1 min-w-[220px]">
-              <div className="relative flex-1 max-w-[260px]">
-                <Search className="w-4 h-4 text-[#5F6368] dark:text-[#9AA0A6] absolute left-3.5 top-1/2 -translate-y-1/2" />
-                <input
-                  type="text"
-                  placeholder="Search assignments"
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                  className="w-full pl-10 pr-4 py-2 rounded-full bg-[#E9EEF6] dark:bg-[#282A2C] text-sm placeholder:text-[#5F6368] dark:placeholder:text-[#9AA0A6] border border-transparent focus:bg-white dark:focus:bg-[#1E1F20] focus:border-[#DADCE0] dark:focus:border-[#3C4043] transition-colors"
-                />
+        {syncMeta.status === 'error' && syncMeta.errorMessage && (
+          <Card className="bg-[var(--danger-soft)] flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-start gap-2 min-w-0">
+              <AlertCircle className="w-5 h-5 text-[var(--danger)] shrink-0 mt-0.5" />
+              <div className="space-y-1">
+                <p className="text-[14px] font-semibold leading-[1.3] text-[var(--danger-text)]">
+                  Sync failed
+                </p>
+                <p className="text-[12px] leading-[1.5] text-[var(--danger-text)]">
+                  {syncMeta.errorMessage}. Check your network connection or SCELE session
+                  and try again.
+                </p>
               </div>
+            </div>
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => void triggerSync(false)}
+            >
+              Retry sync
+            </Button>
+          </Card>
+        )}
 
-              <select
-                value={activeCourseFilter}
-                onChange={(e) => setCourseFilter(e.target.value)}
-                className="px-4 py-2 rounded-full bg-[#E9EEF6] dark:bg-[#282A2C] text-sm text-[#1F1F1F] dark:text-[#E3E3E3] max-w-[210px] border border-transparent"
-              >
-                <option value="all">All courses</option>
-                {courses.map((c) => (
-                  <option key={c} value={c}>
-                    {c}
-                  </option>
-                ))}
-              </select>
+        {/* Fixed Primary Navigation */}
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <Tabs
+            ariaLabel="Dashboard sections"
+            value={view}
+            onChange={setView}
+            items={[
+              {
+                value: 'timeline',
+                label: 'Tasks',
+                icon: <ListChecks className="w-4 h-4" />,
+              },
+              {
+                value: 'calendar',
+                label: 'Calendar',
+                icon: <Calendar className="w-4 h-4" />,
+              },
+              {
+                value: 'materials',
+                label: 'Materials',
+                icon: <FolderDown className="w-4 h-4" />,
+              },
+            ]}
+          />
 
-              <button
-                onClick={() => setShowCourseSelector(true)}
-                className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-medium transition-colors cursor-pointer ${
-                  hasHiddenCourses
-                    ? 'bg-[#C2E7FF] dark:bg-[#004A77] text-[#001D35] dark:text-[#C2E7FF]'
-                    : 'bg-[#E9EEF6] dark:bg-[#282A2C] text-[#444746] dark:text-[#C4C7C5] hover:bg-[#DCE4F0] dark:hover:bg-[#333537]'
-                }`}
-                title="Choose which courses you are currently taking"
-              >
-                <BookOpen className="w-3.5 h-3.5" />
-                {hasHiddenCourses
-                  ? `Courses (${activeCourseCount}/${allSelectableCourses.length})`
-                  : 'My courses'}
-              </button>
-
-              <button
+          {view !== 'materials' && (
+            <div className="flex items-center gap-2">
+              <Button
+                variant="secondary"
+                size="sm"
+                active={settings.hidePastAssignments && !showIgnored}
                 onClick={() =>
                   void updateSettings({
                     hidePastAssignments: !settings.hidePastAssignments,
                   })
                 }
-                className={`px-3.5 py-2 rounded-full text-xs font-medium transition-colors cursor-pointer ${
-                  settings.hidePastAssignments && !showIgnored
-                    ? 'bg-[#C2E7FF] dark:bg-[#004A77] text-[#001D35] dark:text-[#C2E7FF]'
-                    : 'bg-[#E9EEF6] dark:bg-[#282A2C] text-[#444746] dark:text-[#C4C7C5] hover:bg-[#DCE4F0] dark:hover:bg-[#333537]'
-                }`}
               >
                 {settings.hidePastAssignments ? 'Past hidden' : 'Hide past'}
-              </button>
+              </Button>
 
               {(ignoredCount > 0 || showIgnored) && (
-                <button
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  active={showIgnored}
                   onClick={() => setShowIgnored((v) => !v)}
-                  className={`px-3.5 py-2 rounded-full text-xs font-medium transition-colors cursor-pointer ${
-                    showIgnored
-                      ? 'bg-[#C2E7FF] dark:bg-[#004A77] text-[#001D35] dark:text-[#C2E7FF]'
-                      : 'bg-[#E9EEF6] dark:bg-[#282A2C] text-[#444746] dark:text-[#C4C7C5] hover:bg-[#DCE4F0] dark:hover:bg-[#333537]'
-                  }`}
                 >
+                  <EyeOff className="w-4 h-4" />
                   Ignored ({ignoredCount})
-                </button>
+                </Button>
               )}
             </div>
-          ) : (
-            <div className="flex items-center gap-2 flex-1">
-              <button
-                onClick={() => setShowCourseSelector(true)}
-                className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-medium transition-colors cursor-pointer ${
-                  hasHiddenCourses
-                    ? 'bg-[#C2E7FF] dark:bg-[#004A77] text-[#001D35] dark:text-[#C2E7FF]'
-                    : 'bg-[#E9EEF6] dark:bg-[#282A2C] text-[#444746] dark:text-[#C4C7C5] hover:bg-[#DCE4F0] dark:hover:bg-[#333537]'
-                }`}
-                title="Choose which courses you are currently taking"
-              >
-                <BookOpen className="w-3.5 h-3.5" />
-                {hasHiddenCourses
-                  ? `Courses (${activeCourseCount}/${allSelectableCourses.length})`
-                  : 'My courses'}
-              </button>
-            </div>
           )}
-
-          <div className="inline-flex rounded-full bg-[#E9EEF6] dark:bg-[#282A2C] p-0.5 text-xs">
-            <button
-              onClick={() => setView('timeline')}
-              className={`px-4 py-1.5 rounded-full font-medium transition-colors cursor-pointer ${
-                view === 'timeline'
-                  ? 'bg-[#C2E7FF] dark:bg-[#004A77] text-[#001D35] dark:text-[#C2E7FF]'
-                  : 'text-[#444746] dark:text-[#C4C7C5]'
-              }`}
-            >
-              List
-            </button>
-            <button
-              onClick={() => setView('calendar')}
-              className={`px-4 py-1.5 rounded-full font-medium transition-colors cursor-pointer ${
-                view === 'calendar'
-                  ? 'bg-[#C2E7FF] dark:bg-[#004A77] text-[#001D35] dark:text-[#C2E7FF]'
-                  : 'text-[#444746] dark:text-[#C4C7C5]'
-              }`}
-            >
-              Calendar
-            </button>
-            <button
-              onClick={() => setView('materials')}
-              className={`px-4 py-1.5 rounded-full font-medium transition-colors cursor-pointer ${
-                view === 'materials'
-                  ? 'bg-[#C2E7FF] dark:bg-[#004A77] text-[#001D35] dark:text-[#C2E7FF]'
-                  : 'text-[#444746] dark:text-[#C4C7C5]'
-              }`}
-            >
-              Materials
-            </button>
-          </div>
         </div>
 
-        {/* Content */}
-        {loading ? (
-          <div className="py-16 text-center text-xs text-[#5F6368] dark:text-[#9AA0A6]">
-            Loading assignments...
+        {/* Dedicated Search & Course Filter Bar (Tasks & Calendar) */}
+        {view !== 'materials' && (
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <Input
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              onClear={() => setSearch('')}
+              placeholder="Search assignments or courses"
+              aria-label="Search assignments or courses"
+              leadingIcon={<Search className="w-4 h-4" />}
+            />
+
+            <Select
+              value={courseFilter}
+              onChange={(e) => setCourseFilter(e.target.value)}
+              aria-label="Filter by course"
+            >
+              <option value="all">All courses</option>
+              {courses.map((c) => (
+                <option key={c} value={c}>
+                  {c}
+                </option>
+              ))}
+            </Select>
           </div>
+        )}
+
+        {/* Main Content */}
+        {loading ? (
+          <Card className="flex items-center gap-3">
+            <RefreshCw className="w-4 h-4 animate-spin text-[var(--accent)] shrink-0" />
+            <p className="text-[14px] text-[var(--text-secondary)]">
+              Loading your SCELE data...
+            </p>
+          </Card>
         ) : view === 'materials' ? (
           <MaterialsView
-            courses={visibleEnrolledCourses}
+            courses={enrolledCourses}
             courseMaterialPrefs={courseMaterialPrefs}
             downloadedMaterials={downloadedMaterials}
             isSyncing={isSyncing}
@@ -404,56 +422,54 @@ export function App() {
         ) : view === 'calendar' ? (
           <CalendarView assignments={filtered} />
         ) : filtered.length === 0 ? (
-          <div className="py-16 px-6 text-center bg-white dark:bg-[#1E1F20] rounded-3xl border border-[#E0E3E7] dark:border-[#2E3033] space-y-2">
-            <p className="font-google-display text-base font-medium">
-              {showIgnored
-                ? 'No ignored assignments'
-                : hasHiddenCourses && activeCourseCount === 0
-                ? 'No courses selected'
-                : 'No assignments'}
-            </p>
-            <p className="text-xs text-[#5F6368] dark:text-[#9AA0A6]">
-              {showIgnored
-                ? 'Assignments you ignore (such as submissions for another class) will appear here.'
-                : hasHiddenCourses && activeCourseCount === 0
-                ? 'Open My courses to select the courses you are taking this semester.'
-                : 'Sign in to scele.cs.ui.ac.id and press Sync to load your deadlines.'}
-            </p>
-            {hasHiddenCourses && activeCourseCount === 0 && (
-              <button
-                onClick={() => setShowCourseSelector(true)}
-                className="mt-2 inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#0B57D0] dark:bg-[#A8C7FA] text-white dark:text-[#062E6F] text-xs font-medium hover:opacity-90 cursor-pointer"
+          <Card className="space-y-3">
+            <div className="space-y-1">
+              <h2 className="text-[16px] font-semibold leading-[1.3] text-[var(--text-primary)]">
+                {showIgnored
+                  ? 'No ignored assignments'
+                  : hasFilters
+                    ? 'No matching assignments'
+                    : 'No assignments to display'}
+              </h2>
+              <p className="text-[14px] leading-[1.5] text-[var(--text-secondary)]">
+                {showIgnored
+                  ? 'Assignments you ignore from the Side Panel or Dashboard will appear here.'
+                  : hasFilters
+                    ? 'Try clearing your search text or selecting All courses.'
+                    : 'Sign in to scele.cs.ui.ac.id and click Sync to load your course deadlines.'}
+              </p>
+            </div>
+            {hasFilters && (
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => {
+                  setSearch('');
+                  setCourseFilter('all');
+                }}
               >
-                <BookOpen className="w-3.5 h-3.5" />
-                Choose my courses
-              </button>
+                Clear filters
+              </Button>
             )}
-          </div>
+          </Card>
         ) : showIgnored ? (
           <section className="space-y-2">
-            <div className="px-2 flex items-center justify-between">
-              <div>
-                <h2 className="font-google-display text-[13px] font-medium text-[#444746] dark:text-[#C4C7C5]">
-                  Ignored assignments
-                </h2>
-                <p className="text-[11px] text-[#5F6368] dark:text-[#9AA0A6]">
-                  Hidden from your dashboard, side panel, badge, and notifications.
-                </p>
-              </div>
-              <span className="text-xs text-[#5F6368] dark:text-[#9AA0A6] tabular-nums">
-                {filtered.length}
-              </span>
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-[12px] font-semibold uppercase tracking-wide leading-[1.3] text-[var(--text-secondary)]">
+                Ignored assignments
+              </h2>
+              <Badge tone="neutral">{filtered.length}</Badge>
             </div>
-            <div className="rounded-3xl bg-white dark:bg-[#1E1F20] border border-[#E0E3E7] dark:border-[#2E3033] divide-y divide-[#ECEFF1] dark:divide-[#2E3033] overflow-hidden">
+            <Card padded={false} className="divide-y divide-[var(--border-default)]">
               {filtered.map((a) => (
                 <AssignmentCard
                   key={a.id}
                   assignment={a}
-                  onToggleMute={(id) => void toggleMute(id)}
-                  onToggleIgnore={(id) => void toggleIgnore(id)}
+                  onToggleMute={handleToggleMute}
+                  onToggleIgnore={handleToggleIgnore}
                 />
               ))}
-            </div>
+            </Card>
           </section>
         ) : (
           <div className="space-y-6">
@@ -462,24 +478,22 @@ export function App() {
               if (items.length === 0) return null;
               return (
                 <section key={sec.key} className="space-y-2">
-                  <div className="px-2 flex items-center justify-between">
-                    <h2 className="font-google-display text-[13px] font-medium text-[#444746] dark:text-[#C4C7C5]">
+                  <div className="flex items-center justify-between gap-2">
+                    <h2 className="text-[12px] font-semibold uppercase tracking-wide leading-[1.3] text-[var(--text-secondary)]">
                       {sec.label}
                     </h2>
-                    <span className="text-xs text-[#5F6368] dark:text-[#9AA0A6] tabular-nums">
-                      {items.length}
-                    </span>
+                    <Badge tone={sec.tone}>{items.length}</Badge>
                   </div>
-                  <div className="rounded-3xl bg-white dark:bg-[#1E1F20] border border-[#E0E3E7] dark:border-[#2E3033] divide-y divide-[#ECEFF1] dark:divide-[#2E3033] overflow-hidden">
+                  <Card padded={false} className="divide-y divide-[var(--border-default)]">
                     {items.map((a) => (
                       <AssignmentCard
                         key={a.id}
                         assignment={a}
-                        onToggleMute={(id) => void toggleMute(id)}
-                        onToggleIgnore={(id) => void toggleIgnore(id)}
+                        onToggleMute={handleToggleMute}
+                        onToggleIgnore={handleToggleIgnore}
                       />
                     ))}
-                  </div>
+                  </Card>
                 </section>
               );
             })}
@@ -504,14 +518,7 @@ export function App() {
         />
       )}
 
-      {showCourseSelector && (
-        <CourseSelectorModal
-          courses={allSelectableCourses}
-          hiddenCourses={settings.hiddenCourses}
-          onChange={(hiddenCourses) => updateSettings({ hiddenCourses })}
-          onClose={() => setShowCourseSelector(false)}
-        />
-      )}
+      <Toast toast={toast} onDismiss={() => setToast(null)} />
     </div>
   );
 }

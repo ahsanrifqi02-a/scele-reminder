@@ -6,9 +6,9 @@ import {
   FolderOpen,
   Loader2,
   RefreshCw,
-  X,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Badge, Button, Modal, Toggle } from '../../components/ui';
 import {
   ensureFolderPermission,
   getCourseFolderHandle,
@@ -140,7 +140,6 @@ export function CourseMaterialsModal({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [course.id]);
 
-  // Refresh disk file list when folder or subfolder preference changes
   useEffect(() => {
     if (!dirHandle) return;
     void listExistingPdfNames(dirHandle, organizeBySection).then(setDiskPdfNames);
@@ -234,7 +233,7 @@ export function CourseMaterialsModal({
     const granted = await ensureFolderPermission(targetHandle, 'readwrite');
     if (!granted) {
       setActionError(
-        'Folder write permission was denied. Please allow access or choose another folder.'
+        'Folder write permission was denied. Allow access when prompted or pick another folder.'
       );
       return;
     }
@@ -262,9 +261,6 @@ export function CourseMaterialsModal({
 
     if (res.savedRecords.length > 0) {
       await onRecordDownloaded(res.savedRecords);
-      const existingCourseTotal = Object.values(downloadedMaterials).filter(
-        (r) => r.courseId === course.id
-      ).length;
       const newUniqueKeys = new Set([
         ...Object.values(downloadedMaterials)
           .filter((r) => r.courseId === course.id)
@@ -274,10 +270,9 @@ export function CourseMaterialsModal({
       await onUpdatePrefs(course.id, {
         folderName: targetHandle.name,
         lastDownloadedAt: Date.now(),
-        downloadedCount: Math.max(existingCourseTotal, newUniqueKeys.size),
+        downloadedCount: newUniqueKeys.size,
       });
 
-      // Uncheck newly saved items and refresh disk names
       const savedKeys = new Set(res.savedRecords.map((r) => r.key));
       setSelectedKeys((prev) => {
         const next = new Set(prev);
@@ -299,166 +294,201 @@ export function CourseMaterialsModal({
     }
   };
 
-  const handleCancel = () => {
-    abortRef.current?.abort();
-  };
-
   const folderLabel = dirHandle?.name || prefs.folderName;
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-[2px] flex items-center justify-center p-4">
-      <div className="w-full max-w-2xl max-h-[85vh] rounded-3xl bg-white dark:bg-[#1E1F20] border border-[#E0E3E7] dark:border-[#2E3033] shadow-2xl flex flex-col overflow-hidden">
-        {/* Header */}
-        <div className="px-6 pt-5 pb-4 border-b border-[#ECEFF1] dark:border-[#2E3033] flex items-start justify-between gap-4 shrink-0">
-          <div className="min-w-0">
-            <h2 className="font-google-display text-[17px] font-medium truncate">
-              {course.name}
-            </h2>
-            <div className="flex flex-wrap items-center gap-2 mt-1.5">
-              <button
-                type="button"
-                onClick={() => void handlePickFolder()}
-                disabled={downloading}
-                className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium bg-[#E9EEF6] dark:bg-[#282A2C] text-[#1F1F1F] dark:text-[#E3E3E3] hover:bg-[#DCE4F0] dark:hover:bg-[#333537] disabled:opacity-50 transition-colors cursor-pointer"
-              >
-                <FolderOpen className="w-3.5 h-3.5 text-[#0B57D0] dark:text-[#A8C7FA]" />
-                {folderLabel ? `Folder: ${folderLabel}` : 'Choose local folder'}
-              </button>
-              <button
-                type="button"
-                onClick={() =>
-                  void onUpdatePrefs(course.id, {
-                    organizeBySection: !organizeBySection,
-                  })
-                }
-                disabled={downloading}
-                className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium transition-colors cursor-pointer disabled:opacity-50 ${
-                  organizeBySection
-                    ? 'bg-[#C2E7FF] dark:bg-[#004A77] text-[#001D35] dark:text-[#C2E7FF]'
-                    : 'bg-[#E9EEF6] dark:bg-[#282A2C] text-[#444746] dark:text-[#C4C7C5] hover:bg-[#DCE4F0] dark:hover:bg-[#333537]'
-                }`}
-              >
-                Section subfolders: {organizeBySection ? 'On' : 'Off'}
-              </button>
-            </div>
-          </div>
-
-          <button
-            type="button"
-            onClick={() => {
-              abortRef.current?.abort();
-              onClose();
-            }}
-            className="p-2 rounded-full text-[#5F6368] dark:text-[#9AA0A6] hover:bg-[#E9EEF6] dark:hover:bg-[#282A2C] transition-colors cursor-pointer shrink-0"
-            aria-label="Close modal"
+    <Modal
+      title={course.name}
+      description="Select which new PDFs to save to your local course folder."
+      size="lg"
+      onClose={() => {
+        abortRef.current?.abort();
+        onClose();
+      }}
+      headerExtra={
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <Button
+            variant="secondary"
+            size="sm"
+            disabled={downloading}
+            onClick={() => void handlePickFolder()}
           >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
+            <FolderOpen className="w-4 h-4 text-[var(--accent)]" />
+            {folderLabel ? `Folder: ${folderLabel}` : 'Choose local folder'}
+          </Button>
 
-        {/* Toolbar */}
+          <Toggle
+            checked={organizeBySection}
+            disabled={downloading}
+            onChange={(checked) =>
+              void onUpdatePrefs(course.id, { organizeBySection: checked })
+            }
+            label="Section subfolders"
+          />
+        </div>
+      }
+      footer={
+        downloading ? (
+          <>
+            <div className="flex-1 min-w-0 space-y-2">
+              <p className="text-[12px] font-medium text-[var(--text-secondary)] tabular-nums">
+                Downloading {Math.min(completedCount + 1, selectedList.length)} of{' '}
+                {selectedList.length}...
+              </p>
+              <div className="h-2 rounded-[var(--radius-pill)] bg-[var(--bg-subtle)] overflow-hidden">
+                <div
+                  className="h-full bg-[var(--accent)] transition-all duration-150"
+                  style={{
+                    width: `${Math.round(
+                      (completedCount / Math.max(1, selectedList.length)) * 100
+                    )}%`,
+                  }}
+                />
+              </div>
+            </div>
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => abortRef.current?.abort()}
+            >
+              Cancel
+            </Button>
+          </>
+        ) : (
+          <>
+            <span className="text-[12px] text-[var(--text-muted)] tabular-nums">
+              {selectedList.length} selected
+            </span>
+            <Button
+              variant="primary"
+              size="md"
+              disabled={scanning || selectedList.length === 0}
+              onClick={() => void handleStartDownload()}
+            >
+              <Download className="w-4 h-4" />
+              {dirHandle
+                ? `Download ${selectedList.length} PDF${selectedList.length === 1 ? '' : 's'}`
+                : `Choose folder & download (${selectedList.length})`}
+            </Button>
+          </>
+        )
+      }
+    >
+      <div className="space-y-4">
+        {/* Action bar */}
         {!scanning && candidates.length > 0 && (
-          <div className="px-6 py-2.5 bg-[#F8FAFD] dark:bg-[#18191A] border-b border-[#ECEFF1] dark:border-[#2E3033] flex flex-wrap items-center justify-between gap-2 text-xs shrink-0">
-            <span className="text-[#5F6368] dark:text-[#9AA0A6]">
-              Found <strong className="text-[#1F1F1F] dark:text-[#E3E3E3]">{candidates.length}</strong>{' '}
+          <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[var(--border-default)]">
+            <span className="text-[12px] text-[var(--text-secondary)]">
+              Found <strong className="text-[var(--text-primary)]">{candidates.length}</strong>{' '}
               candidate{candidates.length === 1 ? '' : 's'} ({newCandidatesCount} new)
             </span>
             <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={selectAllNew}
+              <Button
+                variant="ghost"
+                size="sm"
                 disabled={downloading || newCandidatesCount === 0}
-                className="text-[#0B57D0] dark:text-[#A8C7FA] hover:underline disabled:opacity-40 cursor-pointer font-medium"
+                onClick={selectAllNew}
               >
                 Select new ({newCandidatesCount})
-              </button>
-              <span className="text-[#DADCE0] dark:text-[#3C4043]">·</span>
-              <button
-                type="button"
-                onClick={() => setSelectedKeys(new Set())}
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
                 disabled={downloading || selectedKeys.size === 0}
-                className="text-[#5F6368] dark:text-[#9AA0A6] hover:underline disabled:opacity-40 cursor-pointer"
+                onClick={() => setSelectedKeys(new Set())}
               >
                 Deselect all
-              </button>
-              <span className="text-[#DADCE0] dark:text-[#3C4043]">·</span>
-              <button
-                type="button"
-                onClick={() => void runScan()}
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
                 disabled={downloading}
-                className="inline-flex items-center gap-1 text-[#5F6368] dark:text-[#9AA0A6] hover:text-[#1F1F1F] dark:hover:text-[#E3E3E3] disabled:opacity-40 cursor-pointer"
+                onClick={() => void runScan()}
               >
-                <RefreshCw className="w-3 h-3" />
+                <RefreshCw className="w-4 h-4" />
                 Rescan
-              </button>
+              </Button>
             </div>
           </div>
         )}
 
-        {/* Body */}
-        <div className="flex-1 overflow-y-auto px-6 py-4 space-y-4">
-          {authRequired && (
-            <div className="px-4 py-3 rounded-2xl bg-[#FEF7E0] dark:bg-[#3A2E14] text-xs text-[#B06000] dark:text-[#FDD663] flex items-center justify-between gap-3">
-              <span>SCELE session expired. Sign in to SCELE and click Rescan.</span>
-              <a
-                href={`${SCELE_ORIGIN}/my/`}
-                target="_blank"
-                rel="noreferrer"
-                className="font-medium underline shrink-0"
-              >
-                Sign in
-              </a>
-            </div>
-          )}
+        {authRequired && (
+          <div className="p-3 rounded-[var(--radius-md)] bg-[var(--warning-soft)] flex items-center justify-between gap-3">
+            <p className="text-[12px] leading-[1.5] text-[var(--warning-text)]">
+              SCELE session expired. Sign in to SCELE, then click Rescan.
+            </p>
+            <a
+              href={`${SCELE_ORIGIN}/my/`}
+              target="_blank"
+              rel="noreferrer"
+              className="text-[12px] font-semibold text-[var(--warning-text)] underline shrink-0"
+            >
+              Sign in
+            </a>
+          </div>
+        )}
 
-          {actionError && (
-            <div className="px-4 py-3 rounded-2xl bg-[#FCE8E6] dark:bg-[#3C1E1E] text-xs text-[#C5221F] dark:text-[#F28B82] flex items-center gap-2">
-              <AlertCircle className="w-4 h-4 shrink-0" />
-              <span>{actionError}</span>
-            </div>
-          )}
+        {actionError && (
+          <div className="p-3 rounded-[var(--radius-md)] bg-[var(--danger-soft)] flex items-center gap-2">
+            <AlertCircle className="w-4 h-4 text-[var(--danger)] shrink-0" />
+            <p className="text-[12px] leading-[1.5] text-[var(--danger-text)]">
+              {actionError}
+            </p>
+          </div>
+        )}
 
-          {downloadSummary && (
-            <div className="px-4 py-3 rounded-2xl bg-[#E6F4EA] dark:bg-[#183322] text-xs text-[#137333] dark:text-[#81C995] flex items-center gap-2">
-              <CheckCircle2 className="w-4 h-4 shrink-0" />
-              <span>{downloadSummary}</span>
-            </div>
-          )}
+        {downloadSummary && (
+          <div className="p-3 rounded-[var(--radius-md)] bg-[var(--success-soft)] flex items-center gap-2">
+            <CheckCircle2 className="w-4 h-4 text-[var(--success)] shrink-0" />
+            <p className="text-[12px] leading-[1.5] text-[var(--success-text)]">
+              {downloadSummary}
+            </p>
+          </div>
+        )}
 
-          {scanning ? (
-            <div className="py-16 text-center space-y-2.5">
-              <Loader2 className="w-6 h-6 animate-spin text-[#0B57D0] dark:text-[#A8C7FA] mx-auto" />
-              <p className="text-xs text-[#5F6368] dark:text-[#9AA0A6]">{scanMessage}</p>
+        {scanning ? (
+          <div className="py-8 flex items-center justify-center gap-3">
+            <Loader2 className="w-5 h-5 animate-spin text-[var(--accent)]" />
+            <p className="text-[14px] text-[var(--text-secondary)]">{scanMessage}</p>
+          </div>
+        ) : scanError ? (
+          <div className="py-6 space-y-3">
+            <div className="flex items-start gap-2">
+              <AlertCircle className="w-5 h-5 text-[var(--danger)] shrink-0 mt-0.5" />
+              <div className="space-y-1">
+                <p className="text-[14px] font-semibold text-[var(--text-primary)]">
+                  Unable to scan course materials
+                </p>
+                <p className="text-[12px] text-[var(--text-secondary)]">
+                  {scanError}. Make sure you are signed in to SCELE and try again.
+                </p>
+              </div>
             </div>
-          ) : scanError ? (
-            <div className="py-12 text-center space-y-2">
-              <AlertCircle className="w-7 h-7 text-[#C5221F] dark:text-[#F28B82] mx-auto" />
-              <p className="text-sm font-medium">{scanError}</p>
-              <button
-                type="button"
-                onClick={() => void runScan()}
-                className="px-4 py-1.5 rounded-full text-xs font-medium bg-[#E9EEF6] dark:bg-[#282A2C] hover:opacity-90 cursor-pointer"
-              >
-                Try again
-              </button>
-            </div>
-          ) : candidates.length === 0 && !authRequired ? (
-            <div className="py-12 text-center space-y-1.5">
-              <FileText className="w-7 h-7 text-[#5F6368] dark:text-[#9AA0A6] mx-auto" />
-              <p className="font-google-display text-sm font-medium">
+            <Button variant="secondary" size="sm" onClick={() => void runScan()}>
+              Try again
+            </Button>
+          </div>
+        ) : candidates.length === 0 && !authRequired ? (
+          <div className="py-6 flex items-start gap-3">
+            <FileText className="w-5 h-5 text-[var(--text-muted)] shrink-0 mt-0.5" />
+            <div className="space-y-1">
+              <p className="text-[14px] font-semibold text-[var(--text-primary)]">
                 No PDF materials found
               </p>
-              <p className="text-xs text-[#5F6368] dark:text-[#9AA0A6]">
-                This course does not currently list any PDF resources or folders.
+              <p className="text-[12px] leading-[1.5] text-[var(--text-secondary)]">
+                This course does not currently list any PDF resources or folders on its
+                main page.
               </p>
             </div>
-          ) : (
-            sections.map(([sectionName, items]) => (
-              <section key={sectionName} className="space-y-1.5">
-                <h3 className="px-1 text-[11px] font-medium uppercase tracking-wider text-[#5F6368] dark:text-[#9AA0A6]">
+          </div>
+        ) : (
+          <div className="space-y-6">
+            {sections.map(([sectionName, items]) => (
+              <section key={sectionName} className="space-y-2">
+                <h3 className="text-[12px] font-semibold uppercase tracking-wide leading-[1.3] text-[var(--text-secondary)]">
                   {sectionName}
                 </h3>
-                <div className="rounded-2xl border border-[#E0E3E7] dark:border-[#2E3033] divide-y divide-[#ECEFF1] dark:divide-[#2E3033] overflow-hidden">
+                <div className="rounded-[var(--radius-md)] border border-[var(--border-default)] divide-y divide-[var(--border-default)] overflow-hidden">
                   {items.map((item) => {
                     const checked = selectedKeys.has(item.key);
                     const dupReason = isAlreadyDownloaded(item, diskPdfNames);
@@ -467,54 +497,45 @@ export function CourseMaterialsModal({
                     return (
                       <label
                         key={item.key}
-                        className="flex items-start gap-3 px-3.5 py-2.5 hover:bg-[#F2F6FC] dark:hover:bg-[#282A2C] transition-colors cursor-pointer"
+                        className="flex items-start gap-3 p-3 hover:bg-[var(--bg-subtle)] transition-colors duration-150 cursor-pointer"
                       >
                         <input
                           type="checkbox"
                           checked={checked}
                           disabled={downloading}
                           onChange={() => toggleItem(item.key)}
-                          className="mt-1 rounded accent-[#0B57D0] dark:accent-[#A8C7FA] cursor-pointer"
+                          className="mt-1 w-4 h-4 accent-[var(--accent)] cursor-pointer shrink-0"
                         />
-                        <div className="min-w-0 flex-1">
-                          <p className="text-[13px] font-medium leading-snug truncate">
+                        <div className="min-w-0 flex-1 space-y-1">
+                          <p className="text-[14px] font-medium leading-[1.3] text-[var(--text-primary)] truncate">
                             {item.title}
                           </p>
-                          <p className="text-[11px] text-[#5F6368] dark:text-[#9AA0A6] truncate mt-0.5">
+                          <p className="text-[12px] leading-[1.5] text-[var(--text-muted)] truncate">
                             {outcome?.filename || item.suggestedFilename}
                             {!item.isCertainPdf ? ' · Resource (will verify PDF)' : ''}
                           </p>
                         </div>
 
-                        <div className="shrink-0 flex items-center gap-1.5 mt-0.5">
+                        <div className="shrink-0">
                           {outcome?.status === 'downloading' ? (
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium bg-[#E8F0FE] dark:bg-[#1A2D4A] text-[#0B57D0] dark:text-[#A8C7FA]">
-                              <Loader2 className="w-3 h-3 animate-spin" />
+                            <Badge tone="primary">
+                              <Loader2 className="w-4 h-4 animate-spin" />
                               Saving
-                            </span>
+                            </Badge>
                           ) : outcome?.status === 'saved' ? (
-                            <span className="px-2 py-0.5 rounded-full text-[10px] font-medium bg-[#E6F4EA] dark:bg-[#183322] text-[#137333] dark:text-[#81C995]">
-                              Saved
-                            </span>
+                            <Badge tone="success">Saved</Badge>
                           ) : outcome?.status === 'skipped_not_pdf' ? (
-                            <span className="px-2 py-0.5 rounded-full text-[10px] font-medium bg-[#E9EEF6] dark:bg-[#282A2C] text-[#5F6368] dark:text-[#9AA0A6]">
-                              Not PDF
-                            </span>
+                            <Badge tone="neutral">Not PDF</Badge>
                           ) : outcome?.status === 'error' ? (
-                            <span
-                              title={outcome.error}
-                              className="px-2 py-0.5 rounded-full text-[10px] font-medium bg-[#FCE8E6] dark:bg-[#3C1E1E] text-[#C5221F] dark:text-[#F28B82]"
-                            >
+                            <Badge tone="danger" title={outcome.error}>
                               Error
-                            </span>
+                            </Badge>
                           ) : dupReason ? (
-                            <span className="px-2 py-0.5 rounded-full text-[10px] font-medium bg-[#E9EEF6] dark:bg-[#282A2C] text-[#5F6368] dark:text-[#9AA0A6]">
+                            <Badge tone="neutral">
                               {dupReason === 'disk' ? 'In folder' : 'Downloaded'}
-                            </span>
+                            </Badge>
                           ) : (
-                            <span className="px-2 py-0.5 rounded-full text-[10px] font-medium bg-[#E8F0FE] dark:bg-[#1A2D4A] text-[#0B57D0] dark:text-[#A8C7FA]">
-                              New
-                            </span>
+                            <Badge tone="primary">New</Badge>
                           )}
                         </div>
                       </label>
@@ -522,58 +543,10 @@ export function CourseMaterialsModal({
                   })}
                 </div>
               </section>
-            ))
-          )}
-        </div>
-
-        {/* Footer */}
-        <div className="px-6 py-3.5 border-t border-[#ECEFF1] dark:border-[#2E3033] flex items-center justify-between gap-3 shrink-0 bg-[#F8FAFD] dark:bg-[#18191A]">
-          {downloading ? (
-            <>
-              <div className="flex-1 min-w-0 space-y-1">
-                <p className="text-xs text-[#444746] dark:text-[#C4C7C5] tabular-nums">
-                  Downloading {Math.min(completedCount + 1, selectedList.length)} of{' '}
-                  {selectedList.length}...
-                </p>
-                <div className="h-1.5 rounded-full bg-[#E0E3E7] dark:bg-[#2E3033] overflow-hidden">
-                  <div
-                    className="h-full bg-[#0B57D0] dark:bg-[#A8C7FA] transition-all duration-200"
-                    style={{
-                      width: `${Math.round(
-                        (completedCount / Math.max(1, selectedList.length)) * 100
-                      )}%`,
-                    }}
-                  />
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={handleCancel}
-                className="px-4 py-2 rounded-full text-xs font-medium bg-[#E9EEF6] dark:bg-[#282A2C] text-[#1F1F1F] dark:text-[#E3E3E3] hover:opacity-90 cursor-pointer shrink-0"
-              >
-                Cancel
-              </button>
-            </>
-          ) : (
-            <>
-              <span className="text-xs text-[#5F6368] dark:text-[#9AA0A6] tabular-nums">
-                {selectedList.length} selected
-              </span>
-              <button
-                type="button"
-                onClick={() => void handleStartDownload()}
-                disabled={scanning || selectedList.length === 0}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-medium bg-[#0B57D0] dark:bg-[#A8C7FA] text-white dark:text-[#062E6F] hover:opacity-90 disabled:opacity-40 transition-opacity cursor-pointer"
-              >
-                <Download className="w-3.5 h-3.5" />
-                {dirHandle
-                  ? `Download ${selectedList.length} PDF${selectedList.length === 1 ? '' : 's'}`
-                  : `Choose folder & Download (${selectedList.length})`}
-              </button>
-            </>
-          )}
-        </div>
+            ))}
+          </div>
+        )}
       </div>
-    </div>
+    </Modal>
   );
 }

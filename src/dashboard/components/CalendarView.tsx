@@ -1,5 +1,6 @@
-import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { CalendarDays, CalendarRange, ChevronLeft, ChevronRight } from 'lucide-react';
 import { useMemo, useState } from 'react';
+import { Button, Card, Tabs, Tooltip } from '../../components/ui';
 import type { Assignment } from '../../types/assignment';
 
 interface CalendarViewProps {
@@ -68,58 +69,53 @@ export function CalendarView({ assignments }: CalendarViewProps) {
       : `Week of ${days[0]?.toLocaleDateString([], { month: 'short', day: 'numeric' })}`;
 
   return (
-    <div className="bg-white dark:bg-[#1E1F20] rounded-3xl overflow-hidden border border-[#E0E3E7] dark:border-[#2E3033]">
-      <div className="px-5 py-3.5 flex flex-wrap items-center justify-between gap-3 border-b border-[#E0E3E7] dark:border-[#2E3033]">
-        <div className="flex items-center gap-1.5">
-          <button
-            onClick={() => setCursor(new Date())}
-            className="mr-2 px-3.5 py-1.5 text-xs font-medium rounded-full border border-[#DADCE0] dark:border-[#3C4043] text-[#1F1F1F] dark:text-[#E3E3E3] hover:bg-[#F1F3F4] dark:hover:bg-[#282A2C] transition-colors cursor-pointer"
-          >
+    <Card padded={false}>
+      {/* Calendar Header */}
+      <div className="p-4 flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-default)]">
+        <div className="flex items-center gap-2">
+          <Button variant="secondary" size="sm" onClick={() => setCursor(new Date())}>
             Today
-          </button>
-          <button
-            onClick={() => navigate(-1)}
-            className="p-1.5 rounded-full text-[#444746] dark:text-[#C4C7C5] hover:bg-[#F1F3F4] dark:hover:bg-[#282A2C] cursor-pointer"
-          >
-            <ChevronLeft className="w-4 h-4" />
-          </button>
-          <button
-            onClick={() => navigate(1)}
-            className="p-1.5 rounded-full text-[#444746] dark:text-[#C4C7C5] hover:bg-[#F1F3F4] dark:hover:bg-[#282A2C] cursor-pointer"
-          >
-            <ChevronRight className="w-4 h-4" />
-          </button>
-          <h2 className="font-google-display text-[16px] font-medium ml-2">
+          </Button>
+          <div className="flex items-center gap-1">
+            <Tooltip content={mode === 'month' ? 'Previous month' : 'Previous week'}>
+              <Button
+                variant="ghost"
+                size="icon"
+                onClick={() => navigate(-1)}
+                aria-label={mode === 'month' ? 'Previous month' : 'Previous week'}
+              >
+                <ChevronLeft className="w-4 h-4" />
+              </Button>
+            </Tooltip>
+            <Tooltip content={mode === 'month' ? 'Next month' : 'Next week'}>
+              <Button
+                variant="ghost"
+                size="icon"
+                onClick={() => navigate(1)}
+                aria-label={mode === 'month' ? 'Next month' : 'Next week'}
+              >
+                <ChevronRight className="w-4 h-4" />
+              </Button>
+            </Tooltip>
+          </div>
+          <h2 className="text-[16px] font-semibold leading-[1.3] text-[var(--text-primary)] ml-2">
             {headerLabel}
           </h2>
         </div>
 
-        <div className="inline-flex rounded-full bg-[#E9EEF6] dark:bg-[#282A2C] p-0.5 text-xs">
-          <button
-            onClick={() => setMode('month')}
-            className={`px-3.5 py-1 rounded-full font-medium transition-colors cursor-pointer ${
-              mode === 'month'
-                ? 'bg-[#C2E7FF] dark:bg-[#004A77] text-[#001D35] dark:text-[#C2E7FF]'
-                : 'text-[#444746] dark:text-[#C4C7C5]'
-            }`}
-          >
-            Month
-          </button>
-          <button
-            onClick={() => setMode('week')}
-            className={`px-3.5 py-1 rounded-full font-medium transition-colors cursor-pointer ${
-              mode === 'week'
-                ? 'bg-[#C2E7FF] dark:bg-[#004A77] text-[#001D35] dark:text-[#C2E7FF]'
-                : 'text-[#444746] dark:text-[#C4C7C5]'
-            }`}
-          >
-            Week
-          </button>
-        </div>
+        <Tabs
+          ariaLabel="Calendar range"
+          value={mode}
+          onChange={setMode}
+          items={[
+            { value: 'month', label: 'Month', icon: <CalendarDays className="w-4 h-4" /> },
+            { value: 'week', label: 'Week', icon: <CalendarRange className="w-4 h-4" /> },
+          ]}
+        />
       </div>
 
       {/* Day labels */}
-      <div className="grid grid-cols-7 border-b border-[#E0E3E7] dark:border-[#2E3033] text-center text-[11px] font-medium text-[#5F6368] dark:text-[#9AA0A6] uppercase tracking-wider">
+      <div className="grid grid-cols-7 border-b border-[var(--border-default)] bg-[var(--bg-subtle)] text-center text-[12px] font-medium leading-[1.3] text-[var(--text-secondary)]">
         {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((d) => (
           <div key={d} className="py-2">
             {d}
@@ -128,7 +124,7 @@ export function CalendarView({ assignments }: CalendarViewProps) {
       </div>
 
       {/* Calendar cells */}
-      <div className="grid grid-cols-7 divide-x divide-y divide-[#ECEFF1] dark:divide-[#2E3033]">
+      <div className="grid grid-cols-7 divide-x divide-y divide-[var(--border-default)]">
         {days.map((day) => {
           const key = toDateKey(day);
           const items = byDate.get(key) ?? [];
@@ -138,19 +134,20 @@ export function CalendarView({ assignments }: CalendarViewProps) {
           return (
             <div
               key={key}
-              className={`min-h-[96px] p-2 flex flex-col gap-1.5 ${
-                mode === 'month' && !isCurrentMonth ? 'opacity-35' : ''
+              className={`min-h-[96px] p-2 flex flex-col gap-2 ${
+                mode === 'month' && !isCurrentMonth ? 'opacity-40' : ''
               }`}
             >
               <span
-                className={`w-6 h-6 rounded-full inline-flex items-center justify-center text-[11px] font-medium tabular-nums ${
+                className={`w-6 h-6 rounded-[var(--radius-pill)] inline-flex items-center justify-center text-[12px] font-medium tabular-nums ${
                   isToday
-                    ? 'bg-[#0B57D0] dark:bg-[#A8C7FA] text-white dark:text-[#062E6F]'
-                    : 'text-[#5F6368] dark:text-[#9AA0A6]'
+                    ? 'bg-[var(--accent)] text-[var(--text-inverse)]'
+                    : 'text-[var(--text-secondary)]'
                 }`}
               >
                 {day.getDate()}
               </span>
+
               <div className="space-y-1 overflow-y-auto max-h-[68px]">
                 {items.map((a) => {
                   const isSub = a.submissionStatus === 'submitted';
@@ -162,22 +159,20 @@ export function CalendarView({ assignments }: CalendarViewProps) {
                       target="_blank"
                       rel="noreferrer"
                       title={`${a.courseName}: ${a.title}`}
-                      className="flex items-center gap-1.5 px-1.5 py-0.5 rounded-md text-[11px] hover:bg-[#F2F6FC] dark:hover:bg-[#282A2C] transition-colors"
+                      className="flex items-center gap-1 px-1 py-1 rounded-[var(--radius-sm)] text-[12px] leading-[1.3] hover:bg-[var(--bg-subtle)] transition-colors duration-150"
                     >
                       <span
-                        className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                        className={`w-2 h-2 rounded-[var(--radius-pill)] shrink-0 ${
                           isSub
-                            ? 'bg-[#188038] dark:bg-[#81C995]'
+                            ? 'bg-[var(--success)]'
                             : isOverdue
-                            ? 'bg-[#D93025] dark:bg-[#F28B82]'
-                            : 'bg-[#0B57D0] dark:bg-[#A8C7FA]'
+                              ? 'bg-[var(--danger)]'
+                              : 'bg-[var(--accent)]'
                         }`}
                       />
                       <span
                         className={`truncate ${
-                          isSub
-                            ? 'text-[#5F6368] dark:text-[#9AA0A6]'
-                            : 'text-[#1F1F1F] dark:text-[#E3E3E3]'
+                          isSub ? 'text-[var(--text-muted)]' : 'text-[var(--text-primary)]'
                         }`}
                       >
                         {a.title}
@@ -190,6 +185,6 @@ export function CalendarView({ assignments }: CalendarViewProps) {
           );
         })}
       </div>
-    </div>
+    </Card>
   );
 }

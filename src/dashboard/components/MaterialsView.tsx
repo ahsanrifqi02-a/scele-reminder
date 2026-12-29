@@ -1,4 +1,5 @@
 import {
+  AlertCircle,
   ArrowUpRight,
   Download,
   FolderOpen,
@@ -6,6 +7,13 @@ import {
   Trash2,
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import {
+  Badge,
+  Button,
+  Card,
+  ConfirmDialog,
+  Tooltip,
+} from '../../components/ui';
 import {
   getCourseFolderHandle,
   isFileSystemAccessSupported,
@@ -44,6 +52,7 @@ export function MaterialsView({
 }: Props) {
   const [handles, setHandles] = useState<Record<string, FileSystemDirectoryHandle>>({});
   const [activeCourse, setActiveCourse] = useState<CourseInfo | null>(null);
+  const [pendingClearCourse, setPendingClearCourse] = useState<CourseInfo | null>(null);
   const [pickerError, setPickerError] = useState<string | null>(null);
   const supported = isFileSystemAccessSupported();
 
@@ -81,76 +90,91 @@ export function MaterialsView({
     }
   };
 
-  const handleClearFolder = async (course: CourseInfo) => {
-    await removeCourseFolderHandle(course.id);
+  const confirmClearFolder = async () => {
+    if (!pendingClearCourse) return;
+    const target = pendingClearCourse;
+    setPendingClearCourse(null);
+    await removeCourseFolderHandle(target.id);
     setHandles((prev) => {
       const next = { ...prev };
-      delete next[course.id];
+      delete next[target.id];
       return next;
     });
-    await onUpdateCoursePrefs(course.id, { folderName: undefined });
+    await onUpdateCoursePrefs(target.id, { folderName: undefined });
   };
 
   if (!supported) {
     return (
-      <div className="py-12 px-6 rounded-3xl bg-white dark:bg-[#1E1F20] border border-[#E0E3E7] dark:border-[#2E3033] text-center space-y-2">
-        <p className="font-google-display text-sm font-medium">
-          Local folder organizer is not supported in this browser
-        </p>
-        <p className="text-xs text-[#5F6368] dark:text-[#9AA0A6]">
-          Please use a Chromium browser (Chrome, Edge, Brave, or Arc) that supports the
-          File System Access API.
-        </p>
-      </div>
+      <Card className="space-y-2">
+        <div className="flex items-start gap-3">
+          <AlertCircle className="w-5 h-5 text-[var(--warning)] shrink-0 mt-0.5" />
+          <div className="space-y-1">
+            <h2 className="text-[16px] font-semibold leading-[1.3] text-[var(--text-primary)]">
+              Local folder organizer unavailable
+            </h2>
+            <p className="text-[14px] leading-[1.5] text-[var(--text-secondary)]">
+              This browser does not support the File System Access API. Open
+              SCELE-Reminder in Chrome, Edge, Brave, or Arc to save PDFs directly into
+              local folders.
+            </p>
+          </div>
+        </div>
+      </Card>
     );
   }
 
   if (courses.length === 0) {
     return (
-      <div className="py-14 px-6 rounded-3xl bg-white dark:bg-[#1E1F20] border border-[#E0E3E7] dark:border-[#2E3033] text-center space-y-3">
-        <FolderOpen className="w-8 h-8 text-[#5F6368] dark:text-[#9AA0A6] mx-auto stroke-[1.6]" />
-        <div className="space-y-1">
-          <p className="font-google-display text-[15px] font-medium">
-            No enrolled courses loaded yet
-          </p>
-          <p className="text-xs text-[#5F6368] dark:text-[#9AA0A6]">
-            Run Sync once to load your active SCELE courses for PDF material downloads.
-          </p>
+      <Card className="space-y-4">
+        <div className="flex items-start gap-3">
+          <FolderOpen className="w-5 h-5 text-[var(--text-muted)] shrink-0 mt-0.5" />
+          <div className="space-y-1">
+            <h2 className="text-[16px] font-semibold leading-[1.3] text-[var(--text-primary)]">
+              No enrolled courses loaded yet
+            </h2>
+            <p className="text-[14px] leading-[1.5] text-[var(--text-secondary)]">
+              Sync once to load your active SCELE courses, then assign a local folder to
+              each course for one-click PDF downloads.
+            </p>
+          </div>
         </div>
-        <button
-          type="button"
-          onClick={() => void onSync()}
-          disabled={isSyncing}
-          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#0B57D0] dark:bg-[#A8C7FA] text-white dark:text-[#062E6F] text-xs font-medium hover:opacity-90 disabled:opacity-50 cursor-pointer"
-        >
-          <RefreshCw className={`w-3.5 h-3.5 ${isSyncing ? 'animate-spin' : ''}`} />
-          {isSyncing ? 'Syncing...' : 'Sync courses'}
-        </button>
-      </div>
+        <div>
+          <Button
+            variant="primary"
+            size="md"
+            disabled={isSyncing}
+            onClick={() => void onSync()}
+          >
+            <RefreshCw className={`w-4 h-4 ${isSyncing ? 'animate-spin' : ''}`} />
+            {isSyncing ? 'Syncing courses...' : 'Sync courses'}
+          </Button>
+        </div>
+      </Card>
     );
   }
 
   return (
     <div className="space-y-4">
-      <div className="px-1 flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <h2 className="font-google-display text-[15px] font-medium">
-            Course PDF Materials
-          </h2>
-          <p className="text-xs text-[#5F6368] dark:text-[#9AA0A6] mt-0.5">
-            Set a local folder per course, then scan and download only new PDFs directly
-            into your organized folders.
-          </p>
-        </div>
+      <div className="space-y-1">
+        <h2 className="text-[16px] font-semibold leading-[1.3] text-[var(--text-primary)]">
+          Course PDF Materials
+        </h2>
+        <p className="text-[14px] leading-[1.5] text-[var(--text-secondary)]">
+          Assign a local folder for each course, then scan and download only new PDFs
+          without duplicates.
+        </p>
       </div>
 
       {pickerError && (
-        <div className="px-4 py-3 rounded-2xl bg-[#FCE8E6] dark:bg-[#3C1E1E] text-xs text-[#C5221F] dark:text-[#F28B82]">
-          {pickerError}
-        </div>
+        <Card className="bg-[var(--danger-soft)] flex items-center gap-2">
+          <AlertCircle className="w-4 h-4 text-[var(--danger)] shrink-0" />
+          <p className="text-[12px] leading-[1.5] text-[var(--danger-text)]">
+            {pickerError}
+          </p>
+        </Card>
       )}
 
-      <div className="rounded-3xl bg-white dark:bg-[#1E1F20] border border-[#E0E3E7] dark:border-[#2E3033] divide-y divide-[#ECEFF1] dark:divide-[#2E3033] overflow-hidden">
+      <Card padded={false} className="divide-y divide-[var(--border-default)]">
         {courses.map((course) => {
           const prefs = courseMaterialPrefs[course.id] ?? { organizeBySection: false };
           const handle = handles[course.id] ?? null;
@@ -162,46 +186,40 @@ export function MaterialsView({
           return (
             <div
               key={course.id}
-              className="px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-[#F2F6FC]/60 dark:hover:bg-[#282A2C]/50 transition-colors"
+              className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4 hover:bg-[var(--bg-subtle)] transition-colors duration-150"
             >
-              <div className="min-w-0 space-y-1.5">
+              <div className="min-w-0 space-y-2">
                 <a
                   href={`${SCELE_ORIGIN}/course/view.php?id=${course.id}`}
                   target="_blank"
                   rel="noreferrer"
-                  className="inline-flex items-center gap-1 text-[14px] font-medium hover:text-[#0B57D0] dark:hover:text-[#A8C7FA] transition-colors max-w-full"
+                  className="inline-flex items-center gap-2 text-[14px] font-medium leading-[1.3] text-[var(--text-primary)] hover:text-[var(--accent)] transition-colors duration-150 max-w-full"
                 >
                   <span className="truncate">{course.name}</span>
-                  <ArrowUpRight className="w-3.5 h-3.5 shrink-0 opacity-60" />
+                  <ArrowUpRight className="w-4 h-4 shrink-0 text-[var(--text-muted)]" />
                 </a>
 
-                <div className="flex flex-wrap items-center gap-2 text-[11px] text-[#5F6368] dark:text-[#9AA0A6]">
+                <div className="flex flex-wrap items-center gap-2">
                   {folderName ? (
-                    <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#E9EEF6] dark:bg-[#282A2C] text-[#1F1F1F] dark:text-[#E3E3E3]">
-                      <FolderOpen className="w-3 h-3 text-[#0B57D0] dark:text-[#A8C7FA]" />
+                    <Badge tone="neutral">
+                      <FolderOpen className="w-4 h-4 text-[var(--accent)] shrink-0" />
                       <span className="max-w-[180px] truncate">{folderName}</span>
-                      <button
-                        type="button"
-                        onClick={() => void handleClearFolder(course)}
-                        title="Clear saved folder"
-                        className="ml-0.5 text-[#5F6368] dark:text-[#9AA0A6] hover:text-[#C5221F] dark:hover:text-[#F28B82] cursor-pointer"
-                      >
-                        <Trash2 className="w-3 h-3" />
-                      </button>
-                    </span>
+                    </Badge>
                   ) : (
-                    <span className="italic">No local folder set yet</span>
+                    <span className="text-[12px] leading-[1.5] text-[var(--text-muted)]">
+                      No local folder assigned
+                    </span>
                   )}
 
                   {courseDownloadedCount > 0 && (
-                    <span>
-                      · {courseDownloadedCount} PDF{courseDownloadedCount === 1 ? '' : 's'}{' '}
-                      tracked
-                    </span>
+                    <Badge tone="success">
+                      {courseDownloadedCount} PDF{courseDownloadedCount === 1 ? '' : 's'} tracked
+                    </Badge>
                   )}
+
                   {prefs.lastDownloadedAt && (
-                    <span>
-                      · Last saved{' '}
+                    <span className="text-[12px] leading-[1.5] text-[var(--text-muted)]">
+                      Last saved{' '}
                       {new Date(prefs.lastDownloadedAt).toLocaleDateString([], {
                         month: 'short',
                         day: 'numeric',
@@ -212,35 +230,46 @@ export function MaterialsView({
               </div>
 
               <div className="flex items-center gap-2 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => void handleChooseFolder(course)}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-medium bg-[#E9EEF6] dark:bg-[#282A2C] text-[#1F1F1F] dark:text-[#E3E3E3] hover:bg-[#DCE4F0] dark:hover:bg-[#333537] transition-colors cursor-pointer"
-                >
-                  <FolderOpen className="w-3.5 h-3.5" />
-                  {folderName ? 'Change folder' : 'Choose folder'}
-                </button>
+                {folderName && (
+                  <Tooltip content="Remove saved folder" align="right">
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      onClick={() => setPendingClearCourse(course)}
+                      aria-label={`Remove saved folder for ${course.name}`}
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </Button>
+                  </Tooltip>
+                )}
 
-                <button
-                  type="button"
-                  onClick={() => setActiveCourse(course)}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-medium bg-[#0B57D0] dark:bg-[#A8C7FA] text-white dark:text-[#062E6F] hover:opacity-90 transition-opacity cursor-pointer"
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => void handleChooseFolder(course)}
                 >
-                  <Download className="w-3.5 h-3.5" />
+                  <FolderOpen className="w-4 h-4" />
+                  {folderName ? 'Change folder' : 'Choose folder'}
+                </Button>
+
+                <Button
+                  variant="primary"
+                  size="sm"
+                  onClick={() => setActiveCourse(course)}
+                >
+                  <Download className="w-4 h-4" />
                   Scan PDFs
-                </button>
+                </Button>
               </div>
             </div>
           );
         })}
-      </div>
+      </Card>
 
       {activeCourse && (
         <CourseMaterialsModal
           course={activeCourse}
-          prefs={
-            courseMaterialPrefs[activeCourse.id] ?? { organizeBySection: false }
-          }
+          prefs={courseMaterialPrefs[activeCourse.id] ?? { organizeBySection: false }}
           downloadedMaterials={downloadedMaterials}
           initialHandle={handles[activeCourse.id] ?? null}
           onFolderChanged={(courseId, handle) =>
@@ -249,6 +278,17 @@ export function MaterialsView({
           onUpdatePrefs={onUpdateCoursePrefs}
           onRecordDownloaded={onRecordDownloaded}
           onClose={() => setActiveCourse(null)}
+        />
+      )}
+
+      {pendingClearCourse && (
+        <ConfirmDialog
+          title="Remove saved folder?"
+          message={`Unlink the local folder from "${pendingClearCourse.name}"? Files already saved on your computer will not be deleted.`}
+          confirmLabel="Remove folder"
+          destructive
+          onConfirm={() => void confirmClearFolder()}
+          onCancel={() => setPendingClearCourse(null)}
         />
       )}
     </div>
