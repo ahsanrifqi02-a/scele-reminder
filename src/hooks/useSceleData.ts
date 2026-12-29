@@ -5,14 +5,30 @@ import {
   DEFAULT_SYNC_META,
   getAllStorage,
   saveAssignments,
+  saveCourseMaterialPrefs,
+  saveDownloadedMaterials,
   saveSettings,
 } from '../lib/storage';
-import type { AppSettings, Assignment, SyncMeta } from '../types/assignment';
+import type {
+  AppSettings,
+  Assignment,
+  CourseInfo,
+  CourseMaterialPrefs,
+  DownloadedMaterialRecord,
+  SyncMeta,
+} from '../types/assignment';
 
 export function useSceleData() {
   const [assignments, setAssignments] = useState<Record<string, Assignment>>({});
   const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS);
   const [syncMeta, setSyncMeta] = useState<SyncMeta>(DEFAULT_SYNC_META);
+  const [courses, setCourses] = useState<CourseInfo[]>([]);
+  const [courseMaterialPrefs, setCourseMaterialPrefs] = useState<
+    Record<string, CourseMaterialPrefs>
+  >({});
+  const [downloadedMaterials, setDownloadedMaterials] = useState<
+    Record<string, DownloadedMaterialRecord>
+  >({});
   const [loading, setLoading] = useState(true);
 
   const load = useCallback(async () => {
@@ -20,6 +36,9 @@ export function useSceleData() {
     setAssignments(data.assignments);
     setSettings(data.settings);
     setSyncMeta(data.syncMeta);
+    setCourses(data.courses);
+    setCourseMaterialPrefs(data.courseMaterialPrefs);
+    setDownloadedMaterials(data.downloadedMaterials);
     setLoading(false);
   }, []);
 
@@ -50,6 +69,19 @@ export function useSceleData() {
           ...DEFAULT_SYNC_META,
           ...(changes.syncMeta.newValue as Partial<SyncMeta>),
         });
+      }
+      if (changes.courses) {
+        setCourses((changes.courses.newValue as CourseInfo[]) ?? []);
+      }
+      if (changes.courseMaterialPrefs) {
+        setCourseMaterialPrefs(
+          (changes.courseMaterialPrefs.newValue as Record<string, CourseMaterialPrefs>) ?? {}
+        );
+      }
+      if (changes.downloadedMaterials) {
+        setDownloadedMaterials(
+          (changes.downloadedMaterials.newValue as Record<string, DownloadedMaterialRecord>) ?? {}
+        );
       }
     };
 
@@ -105,6 +137,34 @@ export function useSceleData() {
     [assignments]
   );
 
+  const updateCourseMaterialPrefs = useCallback(
+    async (courseId: string, patch: Partial<CourseMaterialPrefs>) => {
+      const current = courseMaterialPrefs[courseId] ?? { organizeBySection: false };
+      const nextAll: Record<string, CourseMaterialPrefs> = {
+        ...courseMaterialPrefs,
+        [courseId]: { ...current, ...patch },
+      };
+      setCourseMaterialPrefs(nextAll);
+      await saveCourseMaterialPrefs(nextAll);
+    },
+    [courseMaterialPrefs]
+  );
+
+  const recordDownloadedMaterials = useCallback(
+    async (newRecords: DownloadedMaterialRecord[]) => {
+      if (newRecords.length === 0) return;
+      const nextAll: Record<string, DownloadedMaterialRecord> = {
+        ...downloadedMaterials,
+      };
+      for (const rec of newRecords) {
+        nextAll[rec.key] = rec;
+      }
+      setDownloadedMaterials(nextAll);
+      await saveDownloadedMaterials(nextAll);
+    },
+    [downloadedMaterials]
+  );
+
   const sendTestNotification = useCallback(async () => {
     await chrome.runtime.sendMessage({ type: 'TEST_NOTIFICATION' });
   }, []);
@@ -112,6 +172,9 @@ export function useSceleData() {
   return {
     assignments,
     assignmentList: Object.values(assignments).sort((a, b) => a.dueAt - b.dueAt),
+    courses,
+    courseMaterialPrefs,
+    downloadedMaterials,
     settings,
     syncMeta,
     loading,
@@ -119,6 +182,8 @@ export function useSceleData() {
     updateSettings,
     toggleMute,
     toggleIgnore,
+    updateCourseMaterialPrefs,
+    recordDownloadedMaterials,
     sendTestNotification,
   };
 }

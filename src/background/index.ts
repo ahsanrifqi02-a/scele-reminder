@@ -9,6 +9,7 @@ import {
   getNotifiedKeys,
   getSettings,
   saveAssignments,
+  saveCourses,
   saveNotifiedKeys,
   saveSyncMeta,
 } from '../lib/storage';
@@ -116,6 +117,9 @@ async function runSync(force = false): Promise<void> {
 
     if (result.status === 'ok') {
       await saveAssignments(result.assignments);
+      if (result.courses && result.courses.length > 0) {
+        await saveCourses(result.courses);
+      }
       await saveSyncMeta({
         lastSyncAt: Date.now(),
         status: 'ok',

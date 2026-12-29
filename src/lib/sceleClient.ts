@@ -12,13 +12,14 @@ import {
   type ParsedCalendarEvent,
   type ParsedCourse,
 } from './moodleParser';
-import type { Assignment } from '../types/assignment';
+import type { Assignment, CourseInfo } from '../types/assignment';
 
 const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
 
 export interface SyncResult {
   status: 'ok' | 'auth_required' | 'error';
   assignments: Record<string, Assignment>;
+  courses?: CourseInfo[];
   fetchedDetailsCount: number;
   skippedDetailsCount: number;
   errorMessage?: string;
@@ -404,9 +405,14 @@ export async function syncSceleAssignments(
       );
     }
 
+    const courses: CourseInfo[] = Array.from(courseMap.values())
+      .map((c) => ({ id: c.id, name: c.name }))
+      .sort((a, b) => a.name.localeCompare(b.name));
+
     return {
       status: 'ok',
       assignments: updated,
+      courses,
       fetchedDetailsCount,
       skippedDetailsCount,
     };

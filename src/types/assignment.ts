@@ -54,10 +54,39 @@ export interface SyncMeta {
   errorMessage?: string;
 }
 
+export interface CourseInfo {
+  id: string;
+  name: string;
+}
+
+export interface CourseMaterialPrefs {
+  /** Display name of the last selected local directory handle */
+  folderName?: string;
+  /** Whether to save PDFs into subfolders named after each SCELE section */
+  organizeBySection: boolean;
+  lastDownloadedAt?: number;
+  downloadedCount?: number;
+}
+
+export interface DownloadedMaterialRecord {
+  /** Stable key `${courseId}:${resourceKey}` */
+  key: string;
+  courseId: string;
+  filename: string;
+  sectionName?: string;
+  downloadedAt: number;
+}
+
 export interface StorageSchema {
   assignments: Record<string, Assignment>;
   settings: AppSettings;
   /** Keyed by `${assignmentId}:${offsetMinutes}:${dueAt}` -> notifiedAt epoch ms */
   notifiedKeys: Record<string, number>;
   syncMeta: SyncMeta;
+  /** Active enrolled + pinned courses discovered during sync */
+  courses: CourseInfo[];
+  /** Per-course PDF organizer preferences, keyed by courseId */
+  courseMaterialPrefs: Record<string, CourseMaterialPrefs>;
+  /** Downloaded PDF history for deduplication, keyed by `${courseId}:${resourceKey}` */
+  downloadedMaterials: Record<string, DownloadedMaterialRecord>;
 }

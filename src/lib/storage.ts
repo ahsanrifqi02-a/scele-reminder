@@ -1,6 +1,9 @@
 import type {
   AppSettings,
   Assignment,
+  CourseInfo,
+  CourseMaterialPrefs,
+  DownloadedMaterialRecord,
   SceleThemeConfig,
   StorageSchema,
   SyncMeta,
@@ -34,6 +37,9 @@ const STORAGE_KEYS = {
   settings: 'settings',
   notifiedKeys: 'notifiedKeys',
   syncMeta: 'syncMeta',
+  courses: 'courses',
+  courseMaterialPrefs: 'courseMaterialPrefs',
+  downloadedMaterials: 'downloadedMaterials',
 } as const;
 
 export async function getAssignments(): Promise<Record<string, Assignment>> {
@@ -81,12 +87,71 @@ export async function saveSyncMeta(syncMeta: SyncMeta): Promise<void> {
   await chrome.storage.local.set({ [STORAGE_KEYS.syncMeta]: syncMeta });
 }
 
+export async function getCourses(): Promise<CourseInfo[]> {
+  const res = await chrome.storage.local.get(STORAGE_KEYS.courses);
+  return (res[STORAGE_KEYS.courses] as CourseInfo[] | undefined) ?? [];
+}
+
+export async function saveCourses(courses: CourseInfo[]): Promise<void> {
+  await chrome.storage.local.set({ [STORAGE_KEYS.courses]: courses });
+}
+
+export async function getCourseMaterialPrefs(): Promise<Record<string, CourseMaterialPrefs>> {
+  const res = await chrome.storage.local.get(STORAGE_KEYS.courseMaterialPrefs);
+  return (
+    (res[STORAGE_KEYS.courseMaterialPrefs] as Record<string, CourseMaterialPrefs> | undefined) ??
+    {}
+  );
+}
+
+export async function saveCourseMaterialPrefs(
+  prefs: Record<string, CourseMaterialPrefs>
+): Promise<void> {
+  await chrome.storage.local.set({ [STORAGE_KEYS.courseMaterialPrefs]: prefs });
+}
+
+export async function getDownloadedMaterials(): Promise<
+  Record<string, DownloadedMaterialRecord>
+> {
+  const res = await chrome.storage.local.get(STORAGE_KEYS.downloadedMaterials);
+  return (
+    (res[STORAGE_KEYS.downloadedMaterials] as
+      | Record<string, DownloadedMaterialRecord>
+      | undefined) ?? {}
+  );
+}
+
+export async function saveDownloadedMaterials(
+  records: Record<string, DownloadedMaterialRecord>
+): Promise<void> {
+  await chrome.storage.local.set({ [STORAGE_KEYS.downloadedMaterials]: records });
+}
+
 export async function getAllStorage(): Promise<StorageSchema> {
-  const [assignments, settings, notifiedKeys, syncMeta] = await Promise.all([
+  const [
+    assignments,
+    settings,
+    notifiedKeys,
+    syncMeta,
+    courses,
+    courseMaterialPrefs,
+    downloadedMaterials,
+  ] = await Promise.all([
     getAssignments(),
     getSettings(),
     getNotifiedKeys(),
     getSyncMeta(),
+    getCourses(),
+    getCourseMaterialPrefs(),
+    getDownloadedMaterials(),
   ]);
-  return { assignments, settings, notifiedKeys, syncMeta };
+  return {
+    assignments,
+    settings,
+    notifiedKeys,
+    syncMeta,
+    courses,
+    courseMaterialPrefs,
+    downloadedMaterials,
+  };
 }
