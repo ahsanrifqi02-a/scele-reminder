@@ -132,3 +132,9 @@ npm install
 npm test      # Run Vitest unit tests
 npm run build # Typecheck and build the MV3 extension into dist/
 ```
+
+---
+
+## License
+
+This project is licensed under the [MIT License](LICENSE).
