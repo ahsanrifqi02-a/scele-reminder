@@ -19,6 +19,15 @@ const THIRTY_DAYS_MS = 30 * 24 * 60 * 60 * 1000;
 
 let isSyncInFlight = false;
 
+async function configureSidePanel(): Promise<void> {
+  if (!chrome.sidePanel?.setPanelBehavior) return;
+  try {
+    await chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true });
+  } catch {
+    // Ignore on Chromium builds without full sidePanel support
+  }
+}
+
 async function ensureAlarms(): Promise<void> {
   const settings = await getSettings();
   const periodInMinutes = Math.max(5, settings.syncIntervalMinutes || 15);
@@ -131,13 +140,17 @@ async function runSync(force = false): Promise<void> {
   }
 }
 
+void configureSidePanel();
+
 chrome.runtime.onInstalled.addListener(() => {
+  void configureSidePanel();
   void ensureAlarms();
   void updateBadge();
   void runSync(false);
 });
 
 chrome.runtime.onStartup.addListener(() => {
+  void configureSidePanel();
   void ensureAlarms();
   void updateBadge();
   void runSync(false);

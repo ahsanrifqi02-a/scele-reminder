@@ -3,7 +3,7 @@
   "name": "SCELE Assignment Reminder",
   "version": "1.0.0",
   "description": "Track assignments and submission statuses from scele.cs.ui.ac.id with multi-stage deadline reminders.",
-  "permissions": ["storage", "alarms", "notifications"],
+  "permissions": ["storage", "alarms", "notifications", "sidePanel"],
   "host_permissions": ["https://scele.cs.ui.ac.id/*"],
   "background": {
     "service_worker": "background.js",
@@ -17,8 +17,19 @@
     }
   ],
   "action": {
-    "default_popup": "popup.html",
     "default_title": "SCELE Assignment Reminder"
+  },
+  "side_panel": {
+    "default_path": "sidepanel.html"
+  },
+  "commands": {
+    "_execute_action": {
+      "suggested_key": {
+        "default": "Alt+Shift+S",
+        "mac": "Alt+Shift+S"
+      },
+      "description": "Toggle SCELE Tasks Side Panel"
+    }
   },
   "icons": {
     "16": "icons/icon16.png",
