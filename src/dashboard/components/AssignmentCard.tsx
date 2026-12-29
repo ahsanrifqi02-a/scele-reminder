@@ -106,12 +106,13 @@ export function AssignmentCard({
           </p>
         </div>
 
-        <div className="flex items-center gap-0.5">
+        <div className="flex items-center gap-1">
           {!assignment.ignored && (
             <button
+              type="button"
               onClick={() => onToggleMute(assignment.id)}
               title={assignment.muted ? 'Unmute reminders' : 'Mute reminders'}
-              className="p-2 rounded-full text-[#5F6368] dark:text-[#9AA0A6] hover:text-[#1F1F1F] dark:hover:text-[#E3E3E3] hover:bg-[#E1E5EA] dark:hover:bg-[#333537] opacity-60 group-hover:opacity-100 transition-all cursor-pointer"
+              className="p-2 rounded-full text-[#5F6368] dark:text-[#9AA0A6] hover:text-[#1F1F1F] dark:hover:text-[#E3E3E3] hover:bg-[#E1E5EA] dark:hover:bg-[#333537] opacity-65 group-hover:opacity-100 transition-all cursor-pointer"
             >
               {assignment.muted ? (
                 <BellOff className="w-3.5 h-3.5" />
@@ -121,17 +122,27 @@ export function AssignmentCard({
             </button>
           )}
 
-          <button
-            onClick={() => onToggleIgnore(assignment.id)}
-            title={assignment.ignored ? 'Restore assignment' : 'Ignore assignment'}
-            className="p-2 rounded-full text-[#5F6368] dark:text-[#9AA0A6] hover:text-[#1F1F1F] dark:hover:text-[#E3E3E3] hover:bg-[#E1E5EA] dark:hover:bg-[#333537] opacity-60 group-hover:opacity-100 transition-all cursor-pointer"
-          >
-            {assignment.ignored ? (
+          {assignment.ignored ? (
+            <button
+              type="button"
+              onClick={() => onToggleIgnore(assignment.id)}
+              title="Restore assignment to dashboard"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium bg-[#E9EEF6] dark:bg-[#282A2C] text-[#0B57D0] dark:text-[#A8C7FA] hover:bg-[#DCE4F0] dark:hover:bg-[#333537] transition-colors cursor-pointer"
+            >
               <Eye className="w-3.5 h-3.5" />
-            ) : (
+              Restore
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => onToggleIgnore(assignment.id)}
+              title="Ignore assignment (e.g. submission for another class)"
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full text-xs font-medium text-[#5F6368] dark:text-[#9AA0A6] hover:text-[#1F1F1F] dark:hover:text-[#E3E3E3] hover:bg-[#E1E5EA] dark:hover:bg-[#333537] opacity-65 group-hover:opacity-100 transition-all cursor-pointer"
+            >
               <EyeOff className="w-3.5 h-3.5" />
-            )}
-          </button>
+              <span className="hidden sm:inline">Ignore</span>
+            </button>
+          )}
         </div>
       </div>
     </div>

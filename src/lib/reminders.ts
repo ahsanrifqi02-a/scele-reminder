@@ -27,6 +27,15 @@ export interface DueReminder {
   notificationKey: string;
 }
 
+export function isCourseHidden(
+  courseName: string,
+  hiddenCourses: string[] = []
+): boolean {
+  if (!courseName || hiddenCourses.length === 0) return false;
+  const normalized = courseName.trim().toLowerCase();
+  return hiddenCourses.some((c) => c.trim().toLowerCase() === normalized);
+}
+
 /**
  * Determines which unsubmitted, unmuted assignments have entered a reminder window
  * and haven't been notified for that (assignmentId, offsetMinutes, dueAt) tuple yet.
@@ -35,13 +44,15 @@ export function findDueReminders(
   assignments: Assignment[],
   offsetsMinutes: number[],
   notifiedKeys: Record<string, number>,
-  now = Date.now()
+  now = Date.now(),
+  hiddenCourses: string[] = []
 ): DueReminder[] {
   const sortedOffsets = [...offsetsMinutes].sort((a, b) => a - b); // smallest first (most urgent)
   const dueReminders: DueReminder[] = [];
 
   for (const assignment of assignments) {
     if (assignment.muted || assignment.ignored) continue;
+    if (isCourseHidden(assignment.courseName, hiddenCourses)) continue;
     if (assignment.submissionStatus === 'submitted') continue;
 
     const msRemaining = assignment.dueAt - now;
@@ -70,9 +81,14 @@ export function findDueReminders(
  * Count of upcoming (not past-due) unsubmitted, unmuted assignments —
  * matching the popup preview so past assignments are never counted on the icon badge.
  */
-export function getUrgentBadgeCount(assignments: Assignment[], now = Date.now()): number {
+export function getUrgentBadgeCount(
+  assignments: Assignment[],
+  now = Date.now(),
+  hiddenCourses: string[] = []
+): number {
   return assignments.filter((a) => {
     if (a.muted || a.ignored || a.submissionStatus === 'submitted') return false;
+    if (isCourseHidden(a.courseName, hiddenCourses)) return false;
     return a.dueAt >= now;
   }).length;
 }

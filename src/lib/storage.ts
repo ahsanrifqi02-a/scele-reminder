@@ -24,6 +24,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   notificationsEnabled: true,
   hidePastAssignments: false,
   pinnedCourseIds: [],
+  hiddenCourses: [],
   sceleTheme: DEFAULT_SCELE_THEME,
 };
 

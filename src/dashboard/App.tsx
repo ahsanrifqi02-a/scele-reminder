@@ -1,11 +1,15 @@
-import { Moon, Palette, RefreshCw, Search, Settings, Sun } from 'lucide-react';
+import { BookOpen, Moon, Palette, RefreshCw, Search, Settings, Sun } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useSceleData } from '../hooks/useSceleData';
 import { SCELE_ORIGIN } from '../lib/moodleParser';
-import { getUrgencyGroup } from '../lib/reminders';
+import { getUrgencyGroup, isCourseHidden } from '../lib/reminders';
 import type { Assignment, UrgencyGroup } from '../types/assignment';
 import { AssignmentCard } from './components/AssignmentCard';
 import { CalendarView } from './components/CalendarView';
+import {
+  CourseSelectorModal,
+  type SelectableCourse,
+} from './components/CourseSelectorModal';
 import { MaterialsView } from './components/MaterialsView';
 import { SceleThemeModal } from './components/SceleThemeModal';
 import { SettingsModal } from './components/SettingsModal';
@@ -42,31 +46,97 @@ export function App() {
   const [showIgnored, setShowIgnored] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
   const [showThemeModal, setShowThemeModal] = useState(false);
+  const [showCourseSelector, setShowCourseSelector] = useState(false);
+
+  const allSelectableCourses = useMemo<SelectableCourse[]>(() => {
+    const now = Date.now();
+    const map = new Map<string, SelectableCourse>();
+
+    for (const c of enrolledCourses) {
+      if (!c.name) continue;
+      if (!map.has(c.name)) {
+        map.set(c.name, { name: c.name, totalCount: 0, upcomingCount: 0 });
+      }
+    }
+
+    for (const a of assignmentList) {
+      if (!a.courseName) continue;
+      const entry = map.get(a.courseName) ?? {
+        name: a.courseName,
+        totalCount: 0,
+        upcomingCount: 0,
+      };
+      entry.totalCount += 1;
+      if (
+        !a.ignored &&
+        a.submissionStatus !== 'submitted' &&
+        a.dueAt >= now
+      ) {
+        entry.upcomingCount += 1;
+      }
+      map.set(a.courseName, entry);
+    }
+
+    return Array.from(map.values()).sort((a, b) => a.name.localeCompare(b.name));
+  }, [enrolledCourses, assignmentList]);
+
+  const activeCourseCount = useMemo(
+    () =>
+      allSelectableCourses.filter(
+        (c) => !isCourseHidden(c.name, settings.hiddenCourses)
+      ).length,
+    [allSelectableCourses, settings.hiddenCourses]
+  );
+
+  const hasHiddenCourses =
+    allSelectableCourses.length > 0 &&
+    activeCourseCount < allSelectableCourses.length;
+
+  const visibleAssignments = useMemo(
+    () =>
+      assignmentList.filter(
+        (a) => !isCourseHidden(a.courseName, settings.hiddenCourses)
+      ),
+    [assignmentList, settings.hiddenCourses]
+  );
+
+  const visibleEnrolledCourses = useMemo(
+    () =>
+      enrolledCourses.filter(
+        (c) => !isCourseHidden(c.name, settings.hiddenCourses)
+      ),
+    [enrolledCourses, settings.hiddenCourses]
+  );
 
   const ignoredCount = useMemo(
-    () => assignmentList.filter((a) => a.ignored).length,
-    [assignmentList]
+    () => visibleAssignments.filter((a) => a.ignored).length,
+    [visibleAssignments]
   );
 
   const courses = useMemo(() => {
     const set = new Set<string>();
-    for (const a of assignmentList) {
+    for (const a of visibleAssignments) {
       if (a.courseName) set.add(a.courseName);
     }
     return Array.from(set).sort();
-  }, [assignmentList]);
+  }, [visibleAssignments]);
+
+  const activeCourseFilter =
+    courseFilter !== 'all' && courses.includes(courseFilter)
+      ? courseFilter
+      : 'all';
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     const now = Date.now();
-    return assignmentList.filter((a) => {
+    return visibleAssignments.filter((a) => {
       if (showIgnored) {
         if (!a.ignored) return false;
       } else {
         if (a.ignored) return false;
         if (settings.hidePastAssignments && a.dueAt < now) return false;
       }
-      if (courseFilter !== 'all' && a.courseName !== courseFilter) return false;
+      if (activeCourseFilter !== 'all' && a.courseName !== activeCourseFilter) return false;
       if (
         q &&
         !a.title.toLowerCase().includes(q) &&
@@ -76,7 +146,13 @@ export function App() {
       }
       return true;
     });
-  }, [assignmentList, courseFilter, search, settings.hidePastAssignments, showIgnored]);
+  }, [
+    visibleAssignments,
+    activeCourseFilter,
+    search,
+    settings.hidePastAssignments,
+    showIgnored,
+  ]);
 
   const grouped = useMemo(() => {
     const map: Record<UrgencyGroup, Assignment[]> = {
@@ -202,7 +278,7 @@ export function App() {
               </div>
 
               <select
-                value={courseFilter}
+                value={activeCourseFilter}
                 onChange={(e) => setCourseFilter(e.target.value)}
                 className="px-4 py-2 rounded-full bg-[#E9EEF6] dark:bg-[#282A2C] text-sm text-[#1F1F1F] dark:text-[#E3E3E3] max-w-[210px] border border-transparent"
               >
@@ -213,6 +289,21 @@ export function App() {
                   </option>
                 ))}
               </select>
+
+              <button
+                onClick={() => setShowCourseSelector(true)}
+                className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-medium transition-colors cursor-pointer ${
+                  hasHiddenCourses
+                    ? 'bg-[#C2E7FF] dark:bg-[#004A77] text-[#001D35] dark:text-[#C2E7FF]'
+                    : 'bg-[#E9EEF6] dark:bg-[#282A2C] text-[#444746] dark:text-[#C4C7C5] hover:bg-[#DCE4F0] dark:hover:bg-[#333537]'
+                }`}
+                title="Choose which courses you are currently taking"
+              >
+                <BookOpen className="w-3.5 h-3.5" />
+                {hasHiddenCourses
+                  ? `Courses (${activeCourseCount}/${allSelectableCourses.length})`
+                  : 'My courses'}
+              </button>
 
               <button
                 onClick={() =>
@@ -243,7 +334,22 @@ export function App() {
               )}
             </div>
           ) : (
-            <div className="flex-1" />
+            <div className="flex items-center gap-2 flex-1">
+              <button
+                onClick={() => setShowCourseSelector(true)}
+                className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-medium transition-colors cursor-pointer ${
+                  hasHiddenCourses
+                    ? 'bg-[#C2E7FF] dark:bg-[#004A77] text-[#001D35] dark:text-[#C2E7FF]'
+                    : 'bg-[#E9EEF6] dark:bg-[#282A2C] text-[#444746] dark:text-[#C4C7C5] hover:bg-[#DCE4F0] dark:hover:bg-[#333537]'
+                }`}
+                title="Choose which courses you are currently taking"
+              >
+                <BookOpen className="w-3.5 h-3.5" />
+                {hasHiddenCourses
+                  ? `Courses (${activeCourseCount}/${allSelectableCourses.length})`
+                  : 'My courses'}
+              </button>
+            </div>
           )}
 
           <div className="inline-flex rounded-full bg-[#E9EEF6] dark:bg-[#282A2C] p-0.5 text-xs">
@@ -287,7 +393,7 @@ export function App() {
           </div>
         ) : view === 'materials' ? (
           <MaterialsView
-            courses={enrolledCourses}
+            courses={visibleEnrolledCourses}
             courseMaterialPrefs={courseMaterialPrefs}
             downloadedMaterials={downloadedMaterials}
             isSyncing={isSyncing}
@@ -298,18 +404,42 @@ export function App() {
         ) : view === 'calendar' ? (
           <CalendarView assignments={filtered} />
         ) : filtered.length === 0 ? (
-          <div className="py-16 px-6 text-center bg-white dark:bg-[#1E1F20] rounded-3xl border border-[#E0E3E7] dark:border-[#2E3033] space-y-1.5">
-            <p className="font-google-display text-base font-medium">No assignments</p>
-            <p className="text-xs text-[#5F6368] dark:text-[#9AA0A6]">
-              Sign in to scele.cs.ui.ac.id and press Sync to load your deadlines.
+          <div className="py-16 px-6 text-center bg-white dark:bg-[#1E1F20] rounded-3xl border border-[#E0E3E7] dark:border-[#2E3033] space-y-2">
+            <p className="font-google-display text-base font-medium">
+              {showIgnored
+                ? 'No ignored assignments'
+                : hasHiddenCourses && activeCourseCount === 0
+                ? 'No courses selected'
+                : 'No assignments'}
             </p>
+            <p className="text-xs text-[#5F6368] dark:text-[#9AA0A6]">
+              {showIgnored
+                ? 'Assignments you ignore (such as submissions for another class) will appear here.'
+                : hasHiddenCourses && activeCourseCount === 0
+                ? 'Open My courses to select the courses you are taking this semester.'
+                : 'Sign in to scele.cs.ui.ac.id and press Sync to load your deadlines.'}
+            </p>
+            {hasHiddenCourses && activeCourseCount === 0 && (
+              <button
+                onClick={() => setShowCourseSelector(true)}
+                className="mt-2 inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#0B57D0] dark:bg-[#A8C7FA] text-white dark:text-[#062E6F] text-xs font-medium hover:opacity-90 cursor-pointer"
+              >
+                <BookOpen className="w-3.5 h-3.5" />
+                Choose my courses
+              </button>
+            )}
           </div>
         ) : showIgnored ? (
           <section className="space-y-2">
             <div className="px-2 flex items-center justify-between">
-              <h2 className="font-google-display text-[13px] font-medium text-[#444746] dark:text-[#C4C7C5]">
-                Ignored
-              </h2>
+              <div>
+                <h2 className="font-google-display text-[13px] font-medium text-[#444746] dark:text-[#C4C7C5]">
+                  Ignored assignments
+                </h2>
+                <p className="text-[11px] text-[#5F6368] dark:text-[#9AA0A6]">
+                  Hidden from your dashboard, side panel, badge, and notifications.
+                </p>
+              </div>
               <span className="text-xs text-[#5F6368] dark:text-[#9AA0A6] tabular-nums">
                 {filtered.length}
               </span>
@@ -371,6 +501,15 @@ export function App() {
           sceleTheme={settings.sceleTheme}
           onChange={(sceleTheme) => updateSettings({ sceleTheme })}
           onClose={() => setShowThemeModal(false)}
+        />
+      )}
+
+      {showCourseSelector && (
+        <CourseSelectorModal
+          courses={allSelectableCourses}
+          hiddenCourses={settings.hiddenCourses}
+          onChange={(hiddenCourses) => updateSettings({ hiddenCourses })}
+          onClose={() => setShowCourseSelector(false)}
         />
       )}
     </div>

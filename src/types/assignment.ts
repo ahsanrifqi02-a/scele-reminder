@@ -42,6 +42,8 @@ export interface AppSettings {
   hidePastAssignments: boolean;
   /** Course IDs explicitly pinned (e.g. ['4230']) in case Moodle excludes them from inprogress */
   pinnedCourseIds: string[];
+  /** Course names hidden by the user (e.g. past-year courses Moodle still marks inprogress) */
+  hiddenCourses: string[];
   /** Custom theme injected into https://scele.cs.ui.ac.id/* */
   sceleTheme: SceleThemeConfig;
 }

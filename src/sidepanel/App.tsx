@@ -11,7 +11,7 @@ import {
 import { type MouseEvent, useEffect, useMemo, useState } from 'react';
 import { useSceleData } from '../hooks/useSceleData';
 import { SCELE_ORIGIN, sanitizeSceleUrl } from '../lib/moodleParser';
-import { formatCountdown, getUrgencyGroup } from '../lib/reminders';
+import { formatCountdown, getUrgencyGroup, isCourseHidden } from '../lib/reminders';
 import type { Assignment } from '../types/assignment';
 
 type UpcomingUrgency = 'due_today' | 'this_week' | 'later';
@@ -86,8 +86,8 @@ export function App() {
     return () => window.clearInterval(timer);
   }, []);
 
-  // Side Panel focuses on upcoming (not past-due) unsubmitted, non-muted, non-ignored tasks;
-  // past/overdue/submitted/ignored items remain accessible on the Dashboard.
+  // Side Panel focuses on upcoming (not past-due) unsubmitted, non-muted, non-ignored tasks
+  // from active (non-hidden) courses; past/overdue/submitted/ignored items remain on the Dashboard.
   const upcoming = useMemo(
     () =>
       assignmentList.filter(
@@ -95,9 +95,10 @@ export function App() {
           a.dueAt >= now &&
           a.submissionStatus !== 'submitted' &&
           !a.muted &&
-          !a.ignored
+          !a.ignored &&
+          !isCourseHidden(a.courseName, settings.hiddenCourses)
       ),
-    [assignmentList, now]
+    [assignmentList, now, settings.hiddenCourses]
   );
 
   const courses = useMemo(() => {
@@ -377,7 +378,7 @@ export function App() {
                             </p>
                           </div>
 
-                          <div className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
+                          <div className="flex items-center gap-0.5 opacity-55 group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
                             <button
                               type="button"
                               onClick={() => void toggleMute(item.id)}
@@ -390,7 +391,7 @@ export function App() {
                             <button
                               type="button"
                               onClick={() => void toggleIgnore(item.id)}
-                              title="Ignore assignment"
+                              title="Ignore assignment (e.g. submission for another class)"
                               aria-label={`Ignore ${item.title}`}
                               className="p-1 rounded-full text-[#5F6368] dark:text-[#9AA0A6] hover:text-[#1F1F1F] dark:hover:text-[#E3E3E3] hover:bg-[#E1E5EA] dark:hover:bg-[#333537] transition-colors cursor-pointer"
                             >

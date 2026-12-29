@@ -45,9 +45,12 @@ async function ensureAlarms(): Promise<void> {
 }
 
 async function updateBadge(): Promise<void> {
-  const assignmentsMap = await getAssignments();
+  const [assignmentsMap, settings] = await Promise.all([
+    getAssignments(),
+    getSettings(),
+  ]);
   const assignments = Object.values(assignmentsMap);
-  const count = getUrgentBadgeCount(assignments);
+  const count = getUrgentBadgeCount(assignments, Date.now(), settings.hiddenCourses);
 
   await chrome.action.setBadgeText({
     text: count > 0 ? String(count) : '',
@@ -70,7 +73,9 @@ async function checkAndSendReminders(): Promise<void> {
   const dueReminders = findDueReminders(
     assignments,
     settings.reminderOffsetsMinutes,
-    notifiedKeys
+    notifiedKeys,
+    Date.now(),
+    settings.hiddenCourses
   );
 
   if (dueReminders.length === 0) return;
@@ -184,7 +189,7 @@ chrome.notifications.onClicked.addListener((notificationId) => {
 });
 
 chrome.storage.onChanged.addListener((changes, area) => {
-  if (area === 'local' && changes.assignments) {
+  if (area === 'local' && (changes.assignments || changes.settings)) {
     void updateBadge();
   }
 });

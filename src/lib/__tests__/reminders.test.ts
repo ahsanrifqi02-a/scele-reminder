@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import type { Assignment } from '../../types/assignment';
-import { findDueReminders, getUrgencyGroup, getUrgentBadgeCount } from '../reminders';
+import {
+  findDueReminders,
+  getUrgencyGroup,
+  getUrgentBadgeCount,
+  isCourseHidden,
+} from '../reminders';
 import { shouldRefetchAssignmentDetail } from '../sceleClient';
 
 const NOW = new Date('2026-12-01T12:00:00Z').getTime();
@@ -75,5 +80,35 @@ describe('reminders & incremental sync', () => {
     expect(getUrgencyGroup(submitted, NOW)).toBe('submitted');
     // Badge count only counts upcoming (not past/overdue, not ignored) unsubmitted assignments
     expect(getUrgentBadgeCount([overdue, today, submitted, ignored], NOW)).toBe(1);
+  });
+
+  it('excludes assignments from hidden courses in reminders and badge counts', () => {
+    const activeCourseTask = makeAssignment({
+      id: '10',
+      courseName: 'SDA Gasal 2026',
+      dueAt: NOW + 2 * HOUR,
+    });
+    const oldCourseTask = makeAssignment({
+      id: '11',
+      courseName: 'DDP 1 2025',
+      dueAt: NOW + 2 * HOUR,
+    });
+    const hiddenCourses = ['ddp 1 2025'];
+
+    expect(isCourseHidden('DDP 1 2025', hiddenCourses)).toBe(true);
+    expect(isCourseHidden('SDA Gasal 2026', hiddenCourses)).toBe(false);
+    expect(
+      getUrgentBadgeCount([activeCourseTask, oldCourseTask], NOW, hiddenCourses)
+    ).toBe(1);
+
+    const reminders = findDueReminders(
+      [activeCourseTask, oldCourseTask],
+      [1440, 360, 60],
+      {},
+      NOW,
+      hiddenCourses
+    );
+    expect(reminders).toHaveLength(1);
+    expect(reminders[0].assignment.id).toBe('10');
   });
 });
