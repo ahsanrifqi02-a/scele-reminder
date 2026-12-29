@@ -23,7 +23,7 @@ import {
 } from '../components/ui';
 import { useSceleData } from '../hooks/useSceleData';
 import { SCELE_ORIGIN, sanitizeSceleUrl } from '../lib/moodleParser';
-import { formatCountdown, getUrgencyGroup } from '../lib/reminders';
+import { formatCountdown, getUrgencyGroup, isCourseHidden } from '../lib/reminders';
 import type { Assignment } from '../types/assignment';
 
 type UpcomingUrgency = 'due_today' | 'this_week' | 'later';
@@ -102,9 +102,10 @@ export function App() {
           a.dueAt >= now &&
           a.submissionStatus !== 'submitted' &&
           !a.muted &&
-          !a.ignored
+          !a.ignored &&
+          !isCourseHidden(a.courseName, settings.hiddenCourses)
       ),
-    [assignmentList, now]
+    [assignmentList, now, settings.hiddenCourses]
   );
 
   const courses = useMemo(() => {
@@ -499,7 +500,7 @@ export function App() {
                               <BellOff className="w-4 h-4" />
                             </Button>
                           </Tooltip>
-                          <Tooltip content="Ignore assignment" align="right">
+                          <Tooltip content="Ignore assignment (e.g. another class)" align="right">
                             <Button
                               variant="ghost"
                               size="icon"

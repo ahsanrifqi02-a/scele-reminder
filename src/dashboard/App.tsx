@@ -1,5 +1,6 @@
 import {
   AlertCircle,
+  BookOpen,
   Calendar,
   EyeOff,
   FolderDown,
@@ -26,10 +27,14 @@ import {
 } from '../components/ui';
 import { useSceleData } from '../hooks/useSceleData';
 import { SCELE_ORIGIN } from '../lib/moodleParser';
-import { getUrgencyGroup } from '../lib/reminders';
+import { getUrgencyGroup, isCourseHidden } from '../lib/reminders';
 import type { Assignment, UrgencyGroup } from '../types/assignment';
 import { AssignmentCard } from './components/AssignmentCard';
 import { CalendarView } from './components/CalendarView';
+import {
+  CourseSelectorModal,
+  type SelectableCourse,
+} from './components/CourseSelectorModal';
 import { MaterialsView } from './components/MaterialsView';
 import { SceleThemeModal } from './components/SceleThemeModal';
 import { SettingsModal } from './components/SettingsModal';
@@ -68,6 +73,7 @@ export function App() {
     () => window.location.hash === '#settings'
   );
   const [showThemeModal, setShowThemeModal] = useState(false);
+  const [showCourseSelector, setShowCourseSelector] = useState(false);
   const [toast, setToast] = useState<ToastData | null>(null);
 
   useEffect(() => {
@@ -76,30 +82,93 @@ export function App() {
     }
   }, []);
 
+  const allSelectableCourses = useMemo<SelectableCourse[]>(() => {
+    const now = Date.now();
+    const map = new Map<string, SelectableCourse>();
+
+    for (const c of enrolledCourses) {
+      if (!c.name) continue;
+      if (!map.has(c.name)) {
+        map.set(c.name, { name: c.name, totalCount: 0, upcomingCount: 0 });
+      }
+    }
+
+    for (const a of assignmentList) {
+      if (!a.courseName) continue;
+      const entry = map.get(a.courseName) ?? {
+        name: a.courseName,
+        totalCount: 0,
+        upcomingCount: 0,
+      };
+      entry.totalCount += 1;
+      if (!a.ignored && a.submissionStatus !== 'submitted' && a.dueAt >= now) {
+        entry.upcomingCount += 1;
+      }
+      map.set(a.courseName, entry);
+    }
+
+    return Array.from(map.values()).sort((a, b) => a.name.localeCompare(b.name));
+  }, [enrolledCourses, assignmentList]);
+
+  const activeCourseCount = useMemo(
+    () =>
+      allSelectableCourses.filter(
+        (c) => !isCourseHidden(c.name, settings.hiddenCourses)
+      ).length,
+    [allSelectableCourses, settings.hiddenCourses]
+  );
+
+  const hasHiddenCourses =
+    allSelectableCourses.length > 0 &&
+    activeCourseCount < allSelectableCourses.length;
+
+  const visibleAssignments = useMemo(
+    () =>
+      assignmentList.filter(
+        (a) => !isCourseHidden(a.courseName, settings.hiddenCourses)
+      ),
+    [assignmentList, settings.hiddenCourses]
+  );
+
+  const visibleEnrolledCourses = useMemo(
+    () =>
+      enrolledCourses.filter(
+        (c) => !isCourseHidden(c.name, settings.hiddenCourses)
+      ),
+    [enrolledCourses, settings.hiddenCourses]
+  );
+
   const ignoredCount = useMemo(
-    () => assignmentList.filter((a) => a.ignored).length,
-    [assignmentList]
+    () => visibleAssignments.filter((a) => a.ignored).length,
+    [visibleAssignments]
   );
 
   const courses = useMemo(() => {
     const set = new Set<string>();
-    for (const a of assignmentList) {
+    for (const a of visibleAssignments) {
       if (a.courseName) set.add(a.courseName);
     }
     return Array.from(set).sort();
-  }, [assignmentList]);
+  }, [visibleAssignments]);
+
+  const activeCourseFilter =
+    courseFilter !== 'all' && courses.includes(courseFilter)
+      ? courseFilter
+      : 'all';
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     const now = Date.now();
-    return assignmentList.filter((a) => {
+    return visibleAssignments.filter((a) => {
       if (showIgnored) {
         if (!a.ignored) return false;
       } else {
         if (a.ignored) return false;
         if (settings.hidePastAssignments && a.dueAt < now) return false;
       }
-      if (courseFilter !== 'all' && a.courseName !== courseFilter) return false;
+      if (activeCourseFilter !== 'all' && a.courseName !== activeCourseFilter) {
+        return false;
+      }
       if (
         q &&
         !a.title.toLowerCase().includes(q) &&
@@ -109,7 +178,13 @@ export function App() {
       }
       return true;
     });
-  }, [assignmentList, courseFilter, search, settings.hidePastAssignments, showIgnored]);
+  }, [
+    visibleAssignments,
+    activeCourseFilter,
+    search,
+    settings.hidePastAssignments,
+    showIgnored,
+  ]);
 
   const grouped = useMemo(() => {
     const map: Record<UrgencyGroup, Assignment[]> = {
@@ -344,34 +419,48 @@ export function App() {
             ]}
           />
 
-          {view !== 'materials' && (
-            <div className="flex items-center gap-2">
-              <Button
-                variant="secondary"
-                size="sm"
-                active={settings.hidePastAssignments && !showIgnored}
-                onClick={() =>
-                  void updateSettings({
-                    hidePastAssignments: !settings.hidePastAssignments,
-                  })
-                }
-              >
-                {settings.hidePastAssignments ? 'Past hidden' : 'Hide past'}
-              </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              variant="secondary"
+              size="sm"
+              active={hasHiddenCourses}
+              onClick={() => setShowCourseSelector(true)}
+            >
+              <BookOpen className="w-4 h-4" />
+              {hasHiddenCourses
+                ? `My courses (${activeCourseCount}/${allSelectableCourses.length})`
+                : 'My courses'}
+            </Button>
 
-              {(ignoredCount > 0 || showIgnored) && (
+            {view !== 'materials' && (
+              <>
                 <Button
                   variant="secondary"
                   size="sm"
-                  active={showIgnored}
-                  onClick={() => setShowIgnored((v) => !v)}
+                  active={settings.hidePastAssignments && !showIgnored}
+                  onClick={() =>
+                    void updateSettings({
+                      hidePastAssignments: !settings.hidePastAssignments,
+                    })
+                  }
                 >
-                  <EyeOff className="w-4 h-4" />
-                  Ignored ({ignoredCount})
+                  {settings.hidePastAssignments ? 'Past hidden' : 'Hide past'}
                 </Button>
-              )}
-            </div>
-          )}
+
+                {(ignoredCount > 0 || showIgnored) && (
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    active={showIgnored}
+                    onClick={() => setShowIgnored((v) => !v)}
+                  >
+                    <EyeOff className="w-4 h-4" />
+                    Ignored ({ignoredCount})
+                  </Button>
+                )}
+              </>
+            )}
+          </div>
         </div>
 
         {/* Dedicated Search & Course Filter Bar (Tasks & Calendar) */}
@@ -387,11 +476,11 @@ export function App() {
             />
 
             <Select
-              value={courseFilter}
+              value={activeCourseFilter}
               onChange={(e) => setCourseFilter(e.target.value)}
               aria-label="Filter by course"
             >
-              <option value="all">All courses</option>
+              <option value="all">All active courses</option>
               {courses.map((c) => (
                 <option key={c} value={c}>
                   {c}
@@ -411,7 +500,7 @@ export function App() {
           </Card>
         ) : view === 'materials' ? (
           <MaterialsView
-            courses={enrolledCourses}
+            courses={visibleEnrolledCourses}
             courseMaterialPrefs={courseMaterialPrefs}
             downloadedMaterials={downloadedMaterials}
             isSyncing={isSyncing}
@@ -427,19 +516,32 @@ export function App() {
               <h2 className="text-[16px] font-semibold leading-[1.3] text-[var(--text-primary)]">
                 {showIgnored
                   ? 'No ignored assignments'
-                  : hasFilters
-                    ? 'No matching assignments'
-                    : 'No assignments to display'}
+                  : hasHiddenCourses && activeCourseCount === 0
+                    ? 'No courses selected'
+                    : hasFilters
+                      ? 'No matching assignments'
+                      : 'No assignments to display'}
               </h2>
               <p className="text-[14px] leading-[1.5] text-[var(--text-secondary)]">
                 {showIgnored
-                  ? 'Assignments you ignore from the Side Panel or Dashboard will appear here.'
-                  : hasFilters
-                    ? 'Try clearing your search text or selecting All courses.'
-                    : 'Sign in to scele.cs.ui.ac.id and click Sync to load your course deadlines.'}
+                  ? 'Assignments you ignore (such as submissions for another class) will appear here.'
+                  : hasHiddenCourses && activeCourseCount === 0
+                    ? 'Open My courses to select the courses you are taking this semester.'
+                    : hasFilters
+                      ? 'Try clearing your search text or selecting All active courses.'
+                      : 'Sign in to scele.cs.ui.ac.id and click Sync to load your course deadlines.'}
               </p>
             </div>
-            {hasFilters && (
+            {hasHiddenCourses && activeCourseCount === 0 ? (
+              <Button
+                variant="primary"
+                size="sm"
+                onClick={() => setShowCourseSelector(true)}
+              >
+                <BookOpen className="w-4 h-4" />
+                Choose my courses
+              </Button>
+            ) : hasFilters ? (
               <Button
                 variant="secondary"
                 size="sm"
@@ -450,7 +552,7 @@ export function App() {
               >
                 Clear filters
               </Button>
-            )}
+            ) : null}
           </Card>
         ) : showIgnored ? (
           <section className="space-y-2">
@@ -515,6 +617,15 @@ export function App() {
           sceleTheme={settings.sceleTheme}
           onChange={(sceleTheme) => updateSettings({ sceleTheme })}
           onClose={() => setShowThemeModal(false)}
+        />
+      )}
+
+      {showCourseSelector && (
+        <CourseSelectorModal
+          courses={allSelectableCourses}
+          hiddenCourses={settings.hiddenCourses}
+          onChange={(hiddenCourses) => updateSettings({ hiddenCourses })}
+          onClose={() => setShowCourseSelector(false)}
         />
       )}
 

@@ -148,14 +148,15 @@ export function AssignmentCard({
               Restore
             </Button>
           ) : (
-            <Tooltip content="Ignore assignment" align="right">
+            <Tooltip content="Ignore assignment (e.g. another class)" align="right">
               <Button
                 variant="ghost"
-                size="icon"
+                size="sm"
                 onClick={() => onToggleIgnore(assignment.id)}
                 aria-label={`Ignore ${assignment.title}`}
               >
                 <EyeOff className="w-4 h-4" />
+                <span className="hidden sm:inline">Ignore</span>
               </Button>
             </Tooltip>
           )}
