@@ -420,16 +420,29 @@ select,
 `;
 }
 
+let injectedStyle: HTMLStyleElement | null = null;
+
 function applyTheme(theme: SceleThemeConfig | undefined): void {
-  const existing = document.getElementById(STYLE_ID);
   if (!theme?.enabled) {
-    existing?.remove();
+    injectedStyle?.remove();
+    injectedStyle = null;
+    const existing = document.getElementById(STYLE_ID);
+    if (existing instanceof HTMLStyleElement) {
+      existing.remove();
+    }
     return;
   }
 
   const css = buildThemeCss(theme);
-  if (existing) {
+  if (injectedStyle && injectedStyle.isConnected) {
+    injectedStyle.textContent = css;
+    return;
+  }
+
+  const existing = document.getElementById(STYLE_ID);
+  if (existing instanceof HTMLStyleElement) {
     existing.textContent = css;
+    injectedStyle = existing;
     return;
   }
 
@@ -437,6 +450,7 @@ function applyTheme(theme: SceleThemeConfig | undefined): void {
   style.id = STYLE_ID;
   style.textContent = css;
   (document.head || document.documentElement).appendChild(style);
+  injectedStyle = style;
 }
 
 // Initial load as early as possible (document_start)

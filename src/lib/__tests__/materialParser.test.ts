@@ -16,6 +16,10 @@ describe('materialParser', () => {
     expect(sanitizeFilename('Lecture%2002%20Slides')).toBe('Lecture 02 Slides.pdf');
     expect(sanitizeFilename('   ...  ', 'fallback')).toBe('fallback.pdf');
     expect(sanitizeFolderName('Week 1: Intro & Setup...')).toBe('Week 1 Intro & Setup');
+    expect(sanitizeFilename('CON.pdf')).toBe('_CON.pdf');
+    expect(sanitizeFilename('nul')).toBe('_nul.pdf');
+    expect(sanitizeFolderName('..', 'General')).toBe('General');
+    expect(sanitizeFolderName('PRN')).toBe('_PRN');
   });
 
   it('parses mod/resource PDFs, skips non-PDF icons, collects mod/folder, and captures direct pluginfile PDFs', () => {

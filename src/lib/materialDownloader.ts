@@ -12,6 +12,13 @@ import type { DownloadedMaterialRecord } from '../types/assignment';
 
 const POLITE_DELAY_MS = 300;
 const FOLDER_BATCH_SIZE = 2;
+const MAX_PDF_BYTES = 100 * 1024 * 1024; // 100 MB safety cap
+
+async function isValidPdfBlob(blob: Blob): Promise<boolean> {
+  if (blob.size < 5 || blob.size > MAX_PDF_BYTES) return false;
+  const header = await blob.slice(0, 5).text();
+  return header === '%PDF-';
+}
 
 function sleep(ms: number, signal?: AbortSignal): Promise<void> {
   return new Promise((resolve, reject) => {
@@ -217,8 +224,21 @@ async function fetchPdfBlob(
     return { kind: 'error', message: `HTTP ${res.status}` };
   }
 
+  // Re-validate final URL after redirects so external origins cannot be downloaded
+  if (!sanitizeSceleUrl(res.url)) {
+    return { kind: 'error', message: 'Blocked redirect outside scele.cs.ui.ac.id' };
+  }
+
+  const contentLength = Number(res.headers.get('content-length') ?? 0);
+  if (Number.isFinite(contentLength) && contentLength > MAX_PDF_BYTES) {
+    return { kind: 'error', message: 'File exceeds 100 MB safety limit' };
+  }
+
   if (isPdfResponse(res)) {
     const blob = await res.blob();
+    if (!(await isValidPdfBlob(blob))) {
+      return { kind: 'not_pdf' };
+    }
     return {
       kind: 'pdf',
       blob,
@@ -239,8 +259,15 @@ async function fetchPdfBlob(
         redirect: 'follow',
         signal,
       });
-      if (pdfRes.ok && isPdfResponse(pdfRes)) {
+      if (pdfRes.ok && sanitizeSceleUrl(pdfRes.url) && isPdfResponse(pdfRes)) {
+        const pdfLength = Number(pdfRes.headers.get('content-length') ?? 0);
+        if (Number.isFinite(pdfLength) && pdfLength > MAX_PDF_BYTES) {
+          return { kind: 'error', message: 'File exceeds 100 MB safety limit' };
+        }
         const blob = await pdfRes.blob();
+        if (!(await isValidPdfBlob(blob))) {
+          return { kind: 'not_pdf' };
+        }
         return {
           kind: 'pdf',
           blob,

@@ -1,6 +1,7 @@
 import { CalendarDays, CalendarRange, ChevronLeft, ChevronRight } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Button, Card, Tabs, Tooltip } from '../../components/ui';
+import { sanitizeSceleUrl } from '../../lib/moodleParser';
 import type { Assignment } from '../../types/assignment';
 
 interface CalendarViewProps {
@@ -155,9 +156,9 @@ export function CalendarView({ assignments }: CalendarViewProps) {
                   return (
                     <a
                       key={a.id}
-                      href={a.url}
+                      href={sanitizeSceleUrl(a.url) ?? undefined}
                       target="_blank"
-                      rel="noreferrer"
+                      rel="noopener noreferrer"
                       title={`${a.courseName}: ${a.title}`}
                       className="flex items-center gap-1 px-1 py-1 rounded-[var(--radius-sm)] text-[12px] leading-[1.3] hover:bg-[var(--bg-subtle)] transition-colors duration-150"
                     >

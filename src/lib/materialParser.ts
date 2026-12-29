@@ -52,10 +52,16 @@ const NON_PDF_ICON_PATTERNS = [
 ];
 
 const PDF_ICON_PATTERNS = ['/f/pdf', 'pdf-24', 'pdf-32', 'pdf.svg', 'pdf.png'];
+const WINDOWS_RESERVED_RE = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/i;
+
+function avoidReservedName(name: string, fallback: string): string {
+  if (!name || name === '.' || name === '..') return fallback;
+  return WINDOWS_RESERVED_RE.test(name) ? `_${name}` : name;
+}
 
 /**
  * Strips Windows/macOS illegal path characters, collapses whitespace,
- * removes trailing dots/spaces, and caps length.
+ * removes trailing dots/spaces, guards Windows reserved names, and caps length.
  */
 export function sanitizeFolderName(raw: string, fallback = 'General'): string {
   const cleaned = cleanText(raw)
@@ -64,8 +70,8 @@ export function sanitizeFolderName(raw: string, fallback = 'General'): string {
     .replace(/[. ]+$/g, '')
     .trim();
 
-  if (!cleaned) return fallback;
-  return cleaned.slice(0, 80).replace(/[. ]+$/g, '').trim() || fallback;
+  const capped = cleaned.slice(0, 80).replace(/[. ]+$/g, '').trim();
+  return avoidReservedName(capped, fallback);
 }
 
 /**
@@ -86,7 +92,8 @@ export function sanitizeFilename(raw: string, fallback = 'material'): string {
     .replace(/[. ]+$/g, '')
     .trim();
 
-  const safeBase = (base || fallback).slice(0, 120).replace(/[. ]+$/g, '').trim() || fallback;
+  const capped = (base || fallback).slice(0, 120).replace(/[. ]+$/g, '').trim();
+  const safeBase = avoidReservedName(capped, fallback);
   return `${safeBase}.pdf`;
 }
 

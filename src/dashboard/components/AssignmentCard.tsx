@@ -1,5 +1,6 @@
 import { BellOff, BellRing, Check, ExternalLink, Eye, EyeOff } from 'lucide-react';
 import { Badge, Button, Tooltip } from '../../components/ui';
+import { sanitizeSceleUrl } from '../../lib/moodleParser';
 import { formatCountdown, getUrgencyGroup } from '../../lib/reminders';
 import type { Assignment } from '../../types/assignment';
 
@@ -67,9 +68,9 @@ export function AssignmentCard({
         <div className="min-w-0 flex-1 space-y-1">
           <div className="flex items-center gap-2 min-w-0">
             <a
-              href={assignment.url}
+              href={sanitizeSceleUrl(assignment.url) ?? undefined}
               target="_blank"
-              rel="noreferrer"
+              rel="noopener noreferrer"
               className={`text-[14px] font-medium leading-[1.3] truncate hover:text-[var(--accent)] transition-colors duration-150 ${
                 isSubmitted ? 'text-[var(--text-secondary)]' : 'text-[var(--text-primary)]'
               }`}

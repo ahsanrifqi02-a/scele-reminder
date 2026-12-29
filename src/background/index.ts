@@ -1,3 +1,4 @@
+import { sanitizeSceleUrl } from '../lib/moodleParser';
 import {
   findDueReminders,
   formatCountdown,
@@ -182,8 +183,9 @@ chrome.notifications.onClicked.addListener((notificationId) => {
 
   void getAssignments().then((map) => {
     const target = map[assignId];
-    if (target?.url) {
-      void chrome.tabs.create({ url: target.url });
+    const safeUrl = sanitizeSceleUrl(target?.url);
+    if (safeUrl) {
+      void chrome.tabs.create({ url: safeUrl });
     }
   });
 });
@@ -194,16 +196,31 @@ chrome.storage.onChanged.addListener((changes, area) => {
   }
 });
 
-chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
-  if (message?.type === 'SYNC_NOW') {
-    void runSync(Boolean(message.force)).then(() => sendResponse({ ok: true }));
+chrome.runtime.onMessage.addListener((message: unknown, sender, sendResponse) => {
+  const extensionOrigin = chrome.runtime.getURL('');
+  if (
+    sender.id !== chrome.runtime.id ||
+    sender.tab !== undefined ||
+    !sender.url?.startsWith(extensionOrigin)
+  ) {
+    return false;
+  }
+
+  if (!message || typeof message !== 'object') {
+    return false;
+  }
+
+  const msg = message as { type?: unknown; force?: unknown };
+
+  if (msg.type === 'SYNC_NOW') {
+    void runSync(msg.force === true).then(() => sendResponse({ ok: true }));
     return true;
   }
-  if (message?.type === 'UPDATE_ALARMS') {
+  if (msg.type === 'UPDATE_ALARMS') {
     void ensureAlarms().then(() => sendResponse({ ok: true }));
     return true;
   }
-  if (message?.type === 'TEST_NOTIFICATION') {
+  if (msg.type === 'TEST_NOTIFICATION') {
     chrome.notifications.create(
       `scele-test-${Date.now()}`,
       {
