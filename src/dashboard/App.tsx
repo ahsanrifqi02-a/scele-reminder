@@ -6,6 +6,7 @@ import { getUrgencyGroup } from '../lib/reminders';
 import type { Assignment, UrgencyGroup } from '../types/assignment';
 import { AssignmentCard } from './components/AssignmentCard';
 import { CalendarView } from './components/CalendarView';
+import { MaterialsView } from './components/MaterialsView';
 import { SceleThemeModal } from './components/SceleThemeModal';
 import { SettingsModal } from './components/SettingsModal';
 
@@ -20,6 +21,9 @@ const SECTION_META: { key: UrgencyGroup; label: string }[] = [
 export function App() {
   const {
     assignmentList,
+    courses: enrolledCourses,
+    courseMaterialPrefs,
+    downloadedMaterials,
     settings,
     syncMeta,
     loading,
@@ -27,10 +31,12 @@ export function App() {
     updateSettings,
     toggleMute,
     toggleIgnore,
+    updateCourseMaterialPrefs,
+    recordDownloadedMaterials,
     sendTestNotification,
   } = useSceleData();
 
-  const [view, setView] = useState<'timeline' | 'calendar'>('timeline');
+  const [view, setView] = useState<'timeline' | 'calendar' | 'materials'>('timeline');
   const [courseFilter, setCourseFilter] = useState<string>('all');
   const [search, setSearch] = useState('');
   const [showIgnored, setShowIgnored] = useState(false);
@@ -182,59 +188,63 @@ export function App() {
 
         {/* Google Pill Search & Controls */}
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-2 flex-1 min-w-[220px]">
-            <div className="relative flex-1 max-w-[260px]">
-              <Search className="w-4 h-4 text-[#5F6368] dark:text-[#9AA0A6] absolute left-3.5 top-1/2 -translate-y-1/2" />
-              <input
-                type="text"
-                placeholder="Search assignments"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                className="w-full pl-10 pr-4 py-2 rounded-full bg-[#E9EEF6] dark:bg-[#282A2C] text-sm placeholder:text-[#5F6368] dark:placeholder:text-[#9AA0A6] border border-transparent focus:bg-white dark:focus:bg-[#1E1F20] focus:border-[#DADCE0] dark:focus:border-[#3C4043] transition-colors"
-              />
-            </div>
+          {view !== 'materials' ? (
+            <div className="flex flex-wrap items-center gap-2 flex-1 min-w-[220px]">
+              <div className="relative flex-1 max-w-[260px]">
+                <Search className="w-4 h-4 text-[#5F6368] dark:text-[#9AA0A6] absolute left-3.5 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  placeholder="Search assignments"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  className="w-full pl-10 pr-4 py-2 rounded-full bg-[#E9EEF6] dark:bg-[#282A2C] text-sm placeholder:text-[#5F6368] dark:placeholder:text-[#9AA0A6] border border-transparent focus:bg-white dark:focus:bg-[#1E1F20] focus:border-[#DADCE0] dark:focus:border-[#3C4043] transition-colors"
+                />
+              </div>
 
-            <select
-              value={courseFilter}
-              onChange={(e) => setCourseFilter(e.target.value)}
-              className="px-4 py-2 rounded-full bg-[#E9EEF6] dark:bg-[#282A2C] text-sm text-[#1F1F1F] dark:text-[#E3E3E3] max-w-[210px] border border-transparent"
-            >
-              <option value="all">All courses</option>
-              {courses.map((c) => (
-                <option key={c} value={c}>
-                  {c}
-                </option>
-              ))}
-            </select>
+              <select
+                value={courseFilter}
+                onChange={(e) => setCourseFilter(e.target.value)}
+                className="px-4 py-2 rounded-full bg-[#E9EEF6] dark:bg-[#282A2C] text-sm text-[#1F1F1F] dark:text-[#E3E3E3] max-w-[210px] border border-transparent"
+              >
+                <option value="all">All courses</option>
+                {courses.map((c) => (
+                  <option key={c} value={c}>
+                    {c}
+                  </option>
+                ))}
+              </select>
 
-            <button
-              onClick={() =>
-                void updateSettings({
-                  hidePastAssignments: !settings.hidePastAssignments,
-                })
-              }
-              className={`px-3.5 py-2 rounded-full text-xs font-medium transition-colors cursor-pointer ${
-                settings.hidePastAssignments && !showIgnored
-                  ? 'bg-[#C2E7FF] dark:bg-[#004A77] text-[#001D35] dark:text-[#C2E7FF]'
-                  : 'bg-[#E9EEF6] dark:bg-[#282A2C] text-[#444746] dark:text-[#C4C7C5] hover:bg-[#DCE4F0] dark:hover:bg-[#333537]'
-              }`}
-            >
-              {settings.hidePastAssignments ? 'Past hidden' : 'Hide past'}
-            </button>
-
-            {(ignoredCount > 0 || showIgnored) && (
               <button
-                onClick={() => setShowIgnored((v) => !v)}
+                onClick={() =>
+                  void updateSettings({
+                    hidePastAssignments: !settings.hidePastAssignments,
+                  })
+                }
                 className={`px-3.5 py-2 rounded-full text-xs font-medium transition-colors cursor-pointer ${
-                  showIgnored
+                  settings.hidePastAssignments && !showIgnored
                     ? 'bg-[#C2E7FF] dark:bg-[#004A77] text-[#001D35] dark:text-[#C2E7FF]'
                     : 'bg-[#E9EEF6] dark:bg-[#282A2C] text-[#444746] dark:text-[#C4C7C5] hover:bg-[#DCE4F0] dark:hover:bg-[#333537]'
                 }`}
               >
-                Ignored ({ignoredCount})
+                {settings.hidePastAssignments ? 'Past hidden' : 'Hide past'}
               </button>
-            )}
-          </div>
+
+              {(ignoredCount > 0 || showIgnored) && (
+                <button
+                  onClick={() => setShowIgnored((v) => !v)}
+                  className={`px-3.5 py-2 rounded-full text-xs font-medium transition-colors cursor-pointer ${
+                    showIgnored
+                      ? 'bg-[#C2E7FF] dark:bg-[#004A77] text-[#001D35] dark:text-[#C2E7FF]'
+                      : 'bg-[#E9EEF6] dark:bg-[#282A2C] text-[#444746] dark:text-[#C4C7C5] hover:bg-[#DCE4F0] dark:hover:bg-[#333537]'
+                  }`}
+                >
+                  Ignored ({ignoredCount})
+                </button>
+              )}
+            </div>
+          ) : (
+            <div className="flex-1" />
+          )}
 
           <div className="inline-flex rounded-full bg-[#E9EEF6] dark:bg-[#282A2C] p-0.5 text-xs">
             <button
@@ -257,6 +267,16 @@ export function App() {
             >
               Calendar
             </button>
+            <button
+              onClick={() => setView('materials')}
+              className={`px-4 py-1.5 rounded-full font-medium transition-colors cursor-pointer ${
+                view === 'materials'
+                  ? 'bg-[#C2E7FF] dark:bg-[#004A77] text-[#001D35] dark:text-[#C2E7FF]'
+                  : 'text-[#444746] dark:text-[#C4C7C5]'
+              }`}
+            >
+              Materials
+            </button>
           </div>
         </div>
 
@@ -265,6 +285,16 @@ export function App() {
           <div className="py-16 text-center text-xs text-[#5F6368] dark:text-[#9AA0A6]">
             Loading assignments...
           </div>
+        ) : view === 'materials' ? (
+          <MaterialsView
+            courses={enrolledCourses}
+            courseMaterialPrefs={courseMaterialPrefs}
+            downloadedMaterials={downloadedMaterials}
+            isSyncing={isSyncing}
+            onSync={() => triggerSync(false)}
+            onUpdateCoursePrefs={updateCourseMaterialPrefs}
+            onRecordDownloaded={recordDownloadedMaterials}
+          />
         ) : view === 'calendar' ? (
           <CalendarView assignments={filtered} />
         ) : filtered.length === 0 ? (
